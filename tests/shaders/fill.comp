@@ -1,0 +1,11 @@
+#version 450
+
+layout(local_size_x = 64) in;
+
+layout(std430, set = 0, binding = 0) buffer Out { uint data[]; };
+// One 256-byte aligned slot per dispatch; the value differs between dispatches in one pass.
+layout(std140, set = 0, binding = 1) uniform Params { uint value; };
+
+void main() {
+    data[gl_GlobalInvocationID.x] = value + gl_GlobalInvocationID.x;
+}

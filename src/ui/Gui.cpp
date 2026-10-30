@@ -1,0 +1,120 @@
+#include "darling/ui/Gui.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+
+namespace darling::ui {
+using core::Property;
+using core::PropertyRole;
+
+void dockspace() {
+    ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
+}
+
+glm::uvec2 initialViewportSize() { return {1024, 576}; }
+
+namespace {
+
+template <typename T, typename Fn> bool edit(core::PropertySystem& ps, const Property& p, Fn&& fn) {
+    T v = std::get<T>(p.value);
+    if (!fn(v)) return false;
+    ps.set<T>(p.name, v);
+    return true;
+}
+
+bool widget(core::PropertySystem& ps, const Property& p) {
+    const char* name = p.name.c_str();
+    const bool bounded = p.min && p.max;
+    const float fmin = p.min ? float(*p.min) : 0.f, fmax = p.max ? float(*p.max) : 0.f;
+    const int imin = p.min ? int(*p.min) : 0, imax = p.max ? int(*p.max) : 0;
+
+    switch (p.value.index()) {
+    case 0: // bool
+        if (p.role == PropertyRole::Button) {
+            if (!ImGui::Button(name)) return false;
+            ps.set<bool>(p.name, true);
+            return true;
+        }
+        return edit<bool>(ps, p, [&](bool& v) { return ImGui::Checkbox(name, &v); });
+    case 1:
+        return edit<int>(ps, p, [&](int& v) {
+            return bounded ? ImGui::SliderInt(name, &v, imin, imax) : ImGui::DragInt(name, &v);
+        });
+    case 2:
+        return edit<float>(ps, p, [&](float& v) {
+            return bounded ? ImGui::SliderFloat(name, &v, fmin, fmax) : ImGui::DragFloat(name, &v, 0.01f);
+        });
+    case 3:
+        return edit<glm::vec2>(ps, p, [&](glm::vec2& v) {
+            return bounded ? ImGui::SliderFloat2(name, &v.x, fmin, fmax)
+                           : ImGui::DragFloat2(name, &v.x, 0.01f);
+        });
+    case 4:
+        return edit<glm::vec3>(ps, p, [&](glm::vec3& v) {
+            if (p.role == PropertyRole::Color) return ImGui::ColorEdit3(name, &v.x);
+            return bounded ? ImGui::SliderFloat3(name, &v.x, fmin, fmax)
+                           : ImGui::DragFloat3(name, &v.x, 0.01f);
+        });
+    case 5:
+        return edit<glm::ivec2>(ps, p, [&](glm::ivec2& v) {
+            return bounded ? ImGui::SliderInt2(name, &v.x, imin, imax) : ImGui::DragInt2(name, &v.x);
+        });
+    default:
+        return edit<glm::ivec3>(ps, p, [&](glm::ivec3& v) {
+            return bounded ? ImGui::SliderInt3(name, &v.x, imin, imax) : ImGui::DragInt3(name, &v.x);
+        });
+    }
+}
+
+} // namespace
+
+void placeNextWindow(glm::vec2 pos, glm::vec2 size) {
+    const ImVec2 origin = ImGui::GetMainViewport()->WorkPos;
+    ImGui::SetNextWindowPos(ImVec2(origin.x + pos.x, origin.y + pos.y), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(size.x, size.y), ImGuiCond_FirstUseEver);
+}
+
+bool propertyPanel(const char* title, core::PropertySystem& properties, glm::vec2 firstUsePos,
+                   glm::vec2 firstUseSize) {
+    bool changed = false;
+    placeNextWindow(firstUsePos, firstUseSize);
+    if (ImGui::Begin(title)) {
+        // Copy: widget() assigns through the system while we iterate.
+        const std::vector<Property> props = properties.all();
+        for (const auto& p : props) changed |= widget(properties, p);
+        ImGui::Separator();
+        if (ImGui::Button("Reset to defaults")) {
+            properties.reset();
+            changed = true;
+        }
+    }
+    ImGui::End();
+    return changed;
+}
+
+glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture) {
+    glm::uvec2 size(0);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    // The content is sized from the available region, so without an initial size the window
+    // would collapse to nothing and never grow.
+    const ImVec2 work = ImGui::GetMainViewport()->WorkSize;
+    placeNextWindow({330, 10}, {std::max(work.x - 340, 200.f), std::max(work.y - 20, 200.f)});
+    if (ImGui::Begin(title)) {
+        const ImVec2 avail = ImGui::GetContentRegionAvail();
+        size = {uint32_t(std::max(avail.x, 0.f)), uint32_t(std::max(avail.y, 0.f))};
+        // The scene is interactive: let the app see mouse input while the cursor is over it.
+        if (ImGui::IsWindowHovered()) ImGui::SetNextFrameWantCaptureMouse(false);
+#ifdef __EMSCRIPTEN__
+        const ImVec2 uv0(0, 0), uv1(1, 1); // WebGPU textures are top-down
+#else
+        const ImVec2 uv0(0, 1), uv1(1, 0); // OpenGL textures are bottom-up, so flip v
+#endif
+        ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture.nativeHandle())), avail, uv0, uv1);
+    }
+    ImGui::End();
+    ImGui::PopStyleVar();
+    return size;
+}
+
+} // namespace darling::ui

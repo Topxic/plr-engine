@@ -1,0 +1,75 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "desktop-debug",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "DARLING_BUILD_EXAMPLES": "ON"
+      },
+      "toolchainFile": "${sourceDir}/build/conan/build/Debug/generators/conan_toolchain.cmake"
+    },
+    {
+      "name": "desktop-release",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "DARLING_BUILD_EXAMPLES": "ON"
+      },
+      "toolchainFile": "${sourceDir}/build/conan/build/Release/generators/conan_toolchain.cmake"
+    },
+    {
+      "name": "web-debug",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/build/conan-web/build/Release/generators/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "DARLING_BUILD_TESTS": "OFF",
+        "DARLING_BUILD_EXAMPLES": "ON"
+      }
+    },
+    {
+      "name": "web-release",
+      "inherits": "web-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "DARLING_BUILD_TESTS": "OFF",
+        "DARLING_BUILD_EXAMPLES": "ON"
+      },
+      "toolchainFile": "${sourceDir}/build/conan-web/build/Release/generators/conan_toolchain.cmake"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "desktop-debug",
+      "configurePreset": "desktop-debug"
+    },
+    {
+      "name": "desktop-release",
+      "configurePreset": "desktop-release"
+    },
+    {
+      "name": "web-debug",
+      "configurePreset": "web-debug"
+    },
+    {
+      "name": "web-release",
+      "configurePreset": "web-release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "desktop-debug",
+      "configurePreset": "desktop-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

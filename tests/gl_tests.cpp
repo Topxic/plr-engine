@@ -1,0 +1,190 @@
+// Headless-ish OpenGL backend tests: hidden window, offscreen rendering, readback.
+#include "GLDevice.h"
+#include "darling/shader/ReloadableShader.h"
+
+#include "fill.comp.spv.h"
+#include "test.frag.spv.h"
+#include "test.vert.spv.h"
+
+#include <GL/glew.h>
+#include <GLFW/glfw3.h>
+
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+#include <cstring>
+
+using namespace darling;
+using namespace darling::rhi;
+
+static int failures = 0;
+#define CHECK(c)                                                                                   \
+    do {                                                                                           \
+        if (!(c)) {                                                                                \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c);                               \
+            ++failures;                                                                            \
+        }                                                                                          \
+    } while (0)
+
+template <size_t N> static std::vector<uint32_t> spirv(const uint32_t (&a)[N]) {
+    return {a, a + N};
+}
+
+static void testTriangleOffscreen(Device& dev) {
+    const float vertices[] = {-1, -1, 1, 0, 0, 3, -1, 1, 0, 0, -1, 3, 1, 0, 0}; // covers the target
+    auto vb = dev.createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
+    dev.writeBuffer(*vb, 0, std::as_bytes(std::span(vertices)));
+    auto vs = dev.createShaderModule({ShaderStage::Vertex, "main", spirv(k_test_vert)});
+    auto fs = dev.createShaderModule({ShaderStage::Fragment, "main", spirv(k_test_frag)});
+    RenderPipelineDesc pd;
+    pd.vertex = vs.get();
+    pd.fragment = fs.get();
+    pd.vertexBuffers = {{5 * sizeof(float),
+                         false,
+                         {{0, Format::RG32Float, 0}, {1, Format::RGB32Float, 8}}}};
+    pd.colorFormats = {Format::RGBA8Unorm};
+    auto pipeline = dev.createRenderPipeline(pd);
+
+    TextureDesc td;
+    td.width = td.height = 8;
+    td.usage = TextureUsage::RenderTarget | TextureUsage::CopySrc;
+    auto target = dev.createTexture(td);
+
+    auto enc = dev.createCommandEncoder();
+    RenderPassDesc rp;
+    rp.colorAttachments = {{target.get(), LoadOp::Clear, {0, 0, 1, 1}}};
+    auto pass = enc->beginRenderPass(rp);
+    pass->setPipeline(*pipeline);
+    pass->setVertexBuffer(0, *vb);
+    pass->draw(3);
+    pass->end();
+    dev.submit(*enc);
+
+    bool called = false;
+    dev.readTextureAsync(*target, [&](std::span<const std::byte> px) {
+        called = true;
+        CHECK(px.size() == 8 * 8 * 4);
+        // red triangle covers everything: first and last pixel are (255,0,0,255)
+        CHECK(px.size() == 256 && uint8_t(px[0]) == 255 && uint8_t(px[1]) == 0 &&
+              uint8_t(px[3]) == 255);
+        CHECK(px.size() == 256 && uint8_t(px[252]) == 255 && uint8_t(px[253]) == 0);
+    });
+    CHECK(!called); // readback must be asynchronous
+    dev.poll();
+    CHECK(called);
+}
+
+// Two dispatches in one pass with different dynamic offsets into one uniform buffer.
+static void testDynamicOffsetCompute(Device& dev) {
+    const uint64_t slot = alignUp(sizeof(uint32_t), dev.limits().minUniformBufferOffsetAlignment);
+    auto out = dev.createBuffer({2 * 64 * 4, BufferUsage::Storage | BufferUsage::CopySrc});
+    auto params = dev.createBuffer({2 * slot, BufferUsage::Uniform | BufferUsage::CopyDst});
+    std::vector<std::byte> init(2 * slot);
+    const uint32_t v0 = 1000, v1 = 5000;
+    std::memcpy(init.data(), &v0, 4);
+    std::memcpy(init.data() + slot, &v1, 4);
+    dev.writeBuffer(*params, 0, init);
+
+    auto layout = dev.createBindGroupLayout(
+        {{{0, BindingType::StorageBuffer, ShaderStage::Compute, false},
+          {1, BindingType::UniformBuffer, ShaderStage::Compute, true}}});
+    BindGroupDesc bgd;
+    bgd.layout = layout.get();
+    bgd.entries = {{0, out.get(), 0, 0}, {1, params.get(), 0, 4}};
+    auto bg = dev.createBindGroup(bgd);
+    auto cs = dev.createShaderModule({ShaderStage::Compute, "main", spirv(k_fill_comp)});
+    auto pipeline = dev.createComputePipeline({cs.get(), {layout.get()}});
+
+    auto enc = dev.createCommandEncoder();
+    auto pass = enc->beginComputePass();
+    pass->setPipeline(*pipeline);
+    const uint32_t off0 = 0, off1 = static_cast<uint32_t>(slot);
+    pass->setBindGroup(0, *bg, std::span(&off0, 1));
+    pass->dispatch(1);
+    pass->setBindGroup(0, *bg, std::span(&off1, 1));
+    pass->dispatch(1);
+    pass->end();
+    dev.submit(*enc);
+
+    bool called = false;
+    dev.readBufferAsync(*out, 0, 128 * 4, [&](std::span<const std::byte> b) {
+        called = true;
+        const auto* u = reinterpret_cast<const uint32_t*>(b.data());
+        // both dispatches write the same 64 elements; the second one wins
+        CHECK(u[0] == 5000 && u[63] == 5063);
+    });
+    dev.poll();
+    CHECK(called);
+}
+
+static void writeFile(const std::filesystem::path& p, const std::string& t) {
+    std::ofstream(p) << t;
+}
+
+// A broken edit keeps the previous module; fixing the file brings the new one in.
+static void testHotReload(Device& dev) {
+    const auto dir = std::filesystem::temp_directory_path() / "darling_reload_test";
+    std::filesystem::create_directories(dir);
+    const auto path = dir / "r.frag";
+    const std::string good = R"(#version 450
+layout(location = 0) out vec4 o;
+void main() { o = vec4(COLOR); }
+)";
+    auto withColor = [&](const char* c) {
+        std::string t = good;
+        t.replace(t.find("COLOR"), 5, c);
+        return t;
+    };
+    writeFile(path, withColor("1.0"));
+    shader::ReloadableShader rs(dev, path);
+    CHECK(rs.version() == 1);
+    CHECK(!rs.needsReload());
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    writeFile(path, withColor("undefinedSymbol"));
+    CHECK(rs.needsReload());
+    auto* before = &rs.module();
+    CHECK(!rs.reload());
+    CHECK(rs.version() == 1 && &rs.module() == before);
+    CHECK(rs.lastError().find("r.frag") != std::string::npos); // error mapped to the file
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    writeFile(path, withColor("0.5"));
+    CHECK(rs.needsReload());
+    CHECK(rs.reload() && rs.version() == 2 && rs.lastError().empty());
+    std::filesystem::remove_all(dir);
+}
+
+int main() {
+    if (!glfwInit()) return 77;
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    GLFWwindow* w = glfwCreateWindow(64, 64, "darling gl tests", nullptr, nullptr);
+    if (!w) {
+        std::printf("no OpenGL 4.3 context available, skipping\n");
+        glfwTerminate();
+        return 77;
+    }
+    glfwMakeContextCurrent(w);
+    glewExperimental = GL_TRUE;
+    glewInit();
+    glGetError(); // glewInit leaves a spurious GL_INVALID_ENUM on core profiles
+    std::printf("GL %s | %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
+
+    {
+        auto dev = rhi::gl::createDevice();
+        testTriangleOffscreen(*dev);
+        testDynamicOffsetCompute(*dev);
+        testHotReload(*dev);
+    }
+    CHECK(rhi::gl::errorCount() == 0);
+
+    glfwDestroyWindow(w);
+    glfwTerminate();
+    std::printf(failures ? "%d failure(s)\n" : "all GL tests passed\n", failures);
+    return failures ? 1 : 0;
+}

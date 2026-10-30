@@ -1,0 +1,3 @@
+{
+  "cmake.configureEnvironment": { "EMSDK": "/home/lorenz/UDev/emsdk" }
+}
