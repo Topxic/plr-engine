@@ -45,6 +45,21 @@ void main() { outColor = vec4(params.a, params.b.x, float(params.c), 1.0); }
     CHECK(ok.ok && !ok.spirv.empty());
     CHECK(ok.dependencies.size() >= 2); // main file + include
 
+    // diamond include: params.glsl reached through two headers must only be pasted once
+    write(dir / "common" / "a.glsl", "#extension GL_GOOGLE_include_directive : require\n#include \"common/params.glsl\"\n");
+    write(dir / "common" / "b.glsl", "#extension GL_GOOGLE_include_directive : require\n#include \"common/params.glsl\"\n");
+    write(dir / "diamond.frag", R"(#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common/a.glsl"
+#include "common/b.glsl"
+#include "common/params.glsl"
+layout(location = 0) out vec4 outColor;
+void main() { outColor = vec4(params.a, params.b.x, float(params.c), 1.0); }
+)");
+    auto diamond = shader::compileGlslFile(dir / "diamond.frag", {dir});
+    if (!diamond.ok) std::printf("%s\n", diamond.log.c_str());
+    CHECK(diamond.ok);
+
     // GLSL 430 output with set 1 / binding 1 flattened to 17
     std::string glsl, err;
     CHECK(shader::spirvToGlsl430(ok.spirv, glsl, err));

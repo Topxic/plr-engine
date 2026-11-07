@@ -7,6 +7,7 @@
 
 #include <fstream>
 #include <mutex>
+#include <set>
 #include <sstream>
 
 namespace plr::shader {
@@ -59,12 +60,23 @@ public:
 private:
     IncludeResult* open(const char* header, const std::vector<fs::path>& candidates) {
         for (const auto& c : candidates) {
+            // Include-once: a file already pulled into this compile (e.g. via two headers that
+            // both include it) is replaced by an empty result, so its declarations are not
+            // pasted twice and redefined.
+            std::error_code ec;
+            fs::path key = fs::weakly_canonical(c, ec);
+            if (ec) key = c.lexically_normal();
+            if (fs::exists(c, ec) && seen_.count(key)) {
+                auto* empty = new std::string();
+                return new IncludeResult(c.string(), empty->data(), 0, empty);
+            }
             bool ok = false;
             auto* content = new std::string(readFile(c, ok));
             if (!ok) {
                 delete content;
                 continue;
             }
+            seen_.insert(key);
             deps_.push_back(c);
             // The result is named by its path so diagnostics point at the right file.
             return new IncludeResult(c.string(), content->data(), content->size(), content);
@@ -74,6 +86,7 @@ private:
     }
     const std::vector<fs::path>& dirs_;
     std::vector<fs::path>& deps_;
+    std::set<fs::path> seen_;
 };
 
 } // namespace
