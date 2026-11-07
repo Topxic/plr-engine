@@ -1,8 +1,8 @@
-#include "darling/shader/ReloadablePipeline.h"
+#include "plr/shader/ReloadablePipeline.h"
 
 #include <cstdio>
 
-namespace darling::shader {
+namespace plr::shader {
 
 ReloadableComputePipeline::ReloadableComputePipeline(rhi::Device& device,
                                                      std::filesystem::path path,
@@ -22,7 +22,7 @@ bool ReloadableComputePipeline::build() {
         ++version_;
         return true;
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "[darling:shader] pipeline build failed: %s\n", e.what());
+        std::fprintf(stderr, "[plr:shader] pipeline build failed: %s\n", e.what());
         return false;
     }
 }
@@ -51,7 +51,7 @@ bool ReloadableRenderPipeline::build() {
         ++version_;
         return true;
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "[darling:shader] pipeline build failed: %s\n", e.what());
+        std::fprintf(stderr, "[plr:shader] pipeline build failed: %s\n", e.what());
         return false;
     }
 }
@@ -65,4 +65,4 @@ bool ReloadableRenderPipeline::update() {
     return reloaded && build();
 }
 
-} // namespace darling::shader
+} // namespace plr::shader

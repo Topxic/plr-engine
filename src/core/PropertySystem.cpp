@@ -1,6 +1,6 @@
-#include "darling/core/PropertySystem.h"
+#include "plr/core/PropertySystem.h"
 
-#include "darling/shader/ShaderCompiler.h"
+#include "plr/shader/ShaderCompiler.h"
 
 #include <nlohmann/json.hpp>
 
@@ -8,7 +8,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace darling::core {
+namespace plr::core {
 using json = nlohmann::json;
 
 namespace {
@@ -230,4 +230,4 @@ PropertySystem::writeToBlock(const shader::BlockInfo& block, std::span<std::byte
     return problems;
 }
 
-} // namespace darling::core
+} // namespace plr::core

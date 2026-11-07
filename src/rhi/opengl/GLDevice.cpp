@@ -1,6 +1,6 @@
 #include "GLDevice.h"
 
-#include "darling/shader/ShaderCompiler.h"
+#include "plr/shader/ShaderCompiler.h"
 
 #include <GL/glew.h>
 
@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <unordered_map>
 
-namespace darling::rhi::gl {
+namespace plr::rhi::gl {
 namespace {
 
 uint32_t g_errorCount = 0;
@@ -18,7 +18,7 @@ uint32_t g_errorCount = 0;
 void checkGL([[maybe_unused]] const char* where) {
 #ifndef NDEBUG
     while (GLenum e = glGetError()) {
-        std::fprintf(stderr, "[darling:gl] error 0x%04x after %s\n", e, where);
+        std::fprintf(stderr, "[plr:gl] error 0x%04x after %s\n", e, where);
         ++g_errorCount;
     }
 #endif
@@ -524,4 +524,4 @@ uint32_t errorCount() { return g_errorCount; }
 
 std::unique_ptr<Device> createDevice() { return std::make_unique<GLDevice>(); }
 
-} // namespace darling::rhi::gl
+} // namespace plr::rhi::gl

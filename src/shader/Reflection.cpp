@@ -1,8 +1,8 @@
-#include "darling/shader/Reflection.h"
+#include "plr/shader/Reflection.h"
 
 #include <nlohmann/json.hpp>
 
-namespace darling::shader {
+namespace plr::shader {
 using json = nlohmann::json;
 
 std::string blocksToJson(const std::vector<BlockInfo>& blocks) {
@@ -42,4 +42,4 @@ bool blocksFromJson(const std::string& text, std::vector<BlockInfo>& blocks, std
     }
 }
 
-} // namespace darling::shader
+} // namespace plr::shader

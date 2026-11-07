@@ -1,10 +1,10 @@
 // Minimal dependency-free test runner; swap for doctest/GoogleTest once Conan deps are wired.
-#include "darling/platform/App.h"
-#include "darling/rhi/Device.h"
+#include "plr/platform/App.h"
+#include "plr/rhi/Device.h"
 
 #include <cstdio>
 
-using namespace darling;
+using namespace plr;
 
 static int failures = 0;
 #define CHECK(c)                                                                                   \

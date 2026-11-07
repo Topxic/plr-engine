@@ -1,4 +1,4 @@
-#include "darling/shader/ShaderCompiler.h"
+#include "plr/shader/ShaderCompiler.h"
 
 #include <glslang/Public/ResourceLimits.h>
 #include <glslang/Public/ShaderLang.h>
@@ -9,7 +9,7 @@
 #include <mutex>
 #include <sstream>
 
-namespace darling::shader {
+namespace plr::shader {
 namespace fs = std::filesystem;
 
 namespace {
@@ -212,4 +212,4 @@ bool reflectBlocks(const std::vector<uint32_t>& spirv, std::vector<BlockInfo>& b
     }
 }
 
-} // namespace darling::shader
+} // namespace plr::shader

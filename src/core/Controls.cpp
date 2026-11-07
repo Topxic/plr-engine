@@ -1,8 +1,8 @@
-#include "darling/core/Controls.h"
+#include "plr/core/Controls.h"
 
 #include <glm/gtc/constants.hpp>
 
-namespace darling::core {
+namespace plr::core {
 using platform::Key;
 
 void FreeControls::update(Camera& camera, const platform::InputState& in, float dt) {
@@ -77,4 +77,4 @@ void OrbitalControls::update(Camera& camera, const platform::InputState& in, flo
     camera.setUp(glm::cross(glm::cross(dir, worldUp_), dir));
 }
 
-} // namespace darling::core
+} // namespace plr::core

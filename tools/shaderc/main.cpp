@@ -1,16 +1,16 @@
-// darling-shaderc: build-time shader compiler for the web build.
-//   darling-shaderc <shader.{vert,frag,comp}> [-I dir]... -o <outbase>
+// plr-shaderc: build-time shader compiler for the web build.
+//   plr-shaderc <shader.{vert,frag,comp}> [-I dir]... -o <outbase>
 // Writes <outbase>.spv (input for Naga -> WGSL) and <outbase>.json (uniform/storage block layouts
 // for PropertySystem). Exits non-zero with the compiler log on error.
-#include "darling/shader/Reflection.h"
-#include "darling/shader/ShaderCompiler.h"
+#include "plr/shader/Reflection.h"
+#include "plr/shader/ShaderCompiler.h"
 
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 
 namespace fs = std::filesystem;
-using namespace darling;
+using namespace plr;
 
 int main(int argc, char** argv) {
     fs::path input;
@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
         else input = argv[i];
     }
     if (input.empty() || outBase.empty()) {
-        std::fprintf(stderr, "usage: darling-shaderc <shader> [-I dir]... -o <outbase>\n");
+        std::fprintf(stderr, "usage: plr-shaderc <shader> [-I dir]... -o <outbase>\n");
         return 2;
     }
 

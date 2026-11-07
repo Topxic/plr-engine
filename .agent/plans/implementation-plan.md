@@ -4,7 +4,7 @@
 
 1. **Portfolio website**: an English-only, static, fast site that presents your profile, professional experience (computer graphics, automotive computer vision, pre-development), skills and hobby projects, with a downloadable PDF CV.
 2. **Live showcases**: the 3D grid-based smoke simulation (plus a 2D variant), the volumetric cloud renderer and the compute-shader path tracer run interactively in the browser.
-3. **Reusable engine**: `darling-engine`, a fresh engine repository with a backend-agnostic rendering API. It has two backends:
+3. **Reusable engine**: `plr-engine`, a fresh engine repository with a backend-agnostic rendering API. It has two backends:
    - **OpenGL 4.3+** for native desktop builds
    - **WebGPU** for the web, via Emscripten / WebAssembly
 
@@ -18,7 +18,7 @@ There is no hard deadline, so the plan favours a clean architecture over shortcu
 |---|---|
 | Rendering backends | OpenGL (desktop) + WebGPU (web) behind one engine API |
 | Web toolchain | C++ → WebAssembly via Emscripten |
-| Engine repo | `../darling-engine`: **engine only** (library, examples, tests). Fresh start, not a continuation of EasyOpenGL's history. |
+| Engine repo | `../plr-engine`: **engine only** (library, examples, tests). Fresh start, not a continuation of EasyOpenGL's history. |
 | Showcases repo | New repo `../showcases` holding all demo apps |
 | Website | New repo `../portfolio-site`, Astro (static site, demos as lazy-loaded islands) |
 | Dependency management | **Hybrid**: Conan 2 for regular dependencies; Emscripten ports and FetchContent where Conan has no package (Dawn / emdawnwebgpu) |
@@ -49,7 +49,7 @@ This section records what exists today and what each part becomes. Nothing is po
 
 Thin, object-oriented wrappers over OpenGL (`graphics::` namespace) plus input, camera and GUI helpers (`controls::` namespace). About 1,600 lines of C++. Dependencies via Conan: glfw, glew, glm, imgui (docking), nlohmann_json, stb, tinyobjloader, spdlog.
 
-| Component | Today | Fate in darling-engine |
+| Component | Today | Fate in plr-engine |
 |---|---|---|
 | `Shader` | Compiles a program from file list (type by extension), sets loose uniforms **by name**, `dispatch()` issues `glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT)` after every dispatch, `reload()` for hot reload | Replaced by `ShaderModule` + `RenderPipeline`/`ComputePipeline`. Hot-reload concept kept (§6.2). Per-dispatch barrier becomes pass-boundary barriers. |
 | Shader include preprocessor | Recursive `#include "..."`, inserts `#line` directives, rewrites driver error logs to file names | Superseded by glslang's `GL_GOOGLE_include_directive` with a custom includer, which gives the same file-mapped errors. Keep the error-reporting UX. |
@@ -115,13 +115,13 @@ Standalone (does not use EasyOpenGL; its own earlier copies of window/shader/mes
 Three new repositories with a clear direction of dependency: the showcases depend on the engine, and the site consumes build artifacts from the showcases.
 
 ```
-darling-engine/              # the engine (library) — engine only
+plr-engine/              # the engine (library) — engine only
 ├── CMakeLists.txt
 ├── CMakePresets.json        # desktop-debug/-release, web-debug/-release
 ├── conanfile.py             # Conan 2 recipe; also packages the engine for consumers
 ├── profiles/                # Conan profiles: linux-gcc, linux-clang, windows-msvc, emscripten
 ├── cmake/                   # Emscripten helpers, shader compile rules, Dawn FetchContent
-├── include/darling/         # public API (backend-agnostic)
+├── include/plr/         # public API (backend-agnostic)
 │   ├── rhi/                 # Device, Buffer, Texture, Pipeline, BindGroup, CommandEncoder...
 │   ├── platform/            # Window, Input (engine key enum), Time, FileSystem, App/main loop
 │   ├── core/                # Camera, Controls, PropertySystem, GUI
@@ -139,7 +139,7 @@ darling-engine/              # the engine (library) — engine only
 
 showcases/                   # applications (one repo, several apps)
 ├── CMakeLists.txt
-├── conanfile.py             # requires darling-engine/<version>
+├── conanfile.py             # requires plr-engine/<version>
 ├── smoke3d/                 # reference solver (ported from RealtimeSmokeSimulation/3d)
 ├── smoke2d/                 # 2D variant derived from smoke3d
 ├── cloud/                   # volumetric cloud renderer
@@ -152,11 +152,11 @@ portfolio-site/              # Astro website
 └── public/demos/<app>/      # .wasm + .js + assets, published by CI from showcases
 ```
 
-**Engine consumption.** `darling-engine` is a Conan package. During local development use `conan editable add ../darling-engine` so `showcases` builds against your working copy without re-packaging. CI uses `conan create` on the engine and a version requirement in `showcases`.
+**Engine consumption.** `plr-engine` is a Conan package. During local development use `conan editable add ../plr-engine` so `showcases` builds against your working copy without re-packaging. CI uses `conan create` on the engine and a version requirement in `showcases`.
 
 **Old repos.** `EasyOpenGL`, `RealtimeSmokeSimulation` and `SimplePathTracer` stay untouched until the new showcases reach feature parity (Phase 2 exit). Then archive them on GitHub and add a README pointer to the new repos.
 
-**Why separate repos:** Recruiters can open `darling-engine` and immediately see a focused, well-documented library. Combining the apps in one repo keeps their shared CI simple.
+**Why separate repos:** Recruiters can open `plr-engine` and immediately see a focused, well-documented library. Combining the apps in one repo keeps their shared CI simple.
 
 ---
 
@@ -166,7 +166,7 @@ portfolio-site/              # Astro website
 
 ```
  Application (smoke3d, smoke2d, cloud, pathtracer)
-        │  uses only darling/ public headers
+        │  uses only plr/ public headers
  ┌──────┴─────────────────────────────────┐
  │  Engine core: App loop, camera/controls,│
  │  PropertySystem, ImGui integration      │
@@ -224,7 +224,7 @@ Expose a small `App` interface (`onInit`, `onUpdate(dt)`, `onRender`, `onResize`
 ### 5.4 WebGPU implementation details
 
 - Use **Dawn's Emscripten bindings (`emdawnwebgpu`)** with the standard `webgpu.h` C API, enabled via `--use-port=emdawnwebgpu`. Emscripten's older built-in `-sUSE_WEBGPU` path is deprecated. Verify the current recommended flag and the minimum Emscripten version when you start.
-- **Optional but valuable:** also build the WebGPU backend natively against Dawn. You can then debug the WebGPU path on desktop with native tools and run cross-backend image tests in CI without a browser. Dawn is not on ConanCenter, so it comes in via CMake `FetchContent` (or a prebuilt release) behind an `DARLING_NATIVE_WEBGPU` option.
+- **Optional but valuable:** also build the WebGPU backend natively against Dawn. You can then debug the WebGPU path on desktop with native tools and run cross-backend image tests in CI without a browser. Dawn is not on ConanCenter, so it comes in via CMake `FetchContent` (or a prebuilt release) behind an `PLR_NATIVE_WEBGPU` option.
 
 ### 5.5 UI / parameter controls
 
@@ -303,7 +303,7 @@ Alternatives to evaluate in Phase 1 with a one-day spike each:
 | **Experience** | Timeline: role, company, period, focus areas, technologies, outcomes (NDA-safe wording) |
 | **Skills** | Grouped (Graphics APIs, GPU compute, CV, languages, tooling), linked to the projects that demonstrate each one rather than shown as percentage bars |
 | **Showcases** | One card per showcase (3D smoke, 2D smoke, cloud renderer, path tracer) → detail page with live demo, technical write-up (algorithms, architecture diagram, challenges), and GitHub link |
-| **Engine** | darling-engine architecture page: backend abstraction, shader pipeline, cross-backend testing. This is a portfolio piece in its own right. |
+| **Engine** | plr-engine architecture page: backend abstraction, shader pipeline, cross-backend testing. This is a portfolio piece in its own right. |
 | **Hobby projects** | Smaller projects in a lighter format |
 | **Contact** | Email, LinkedIn, GitHub. No contact form needed for a static site. |
 | **CV (PDF)** | Downloadable, generated from the same content source (see §7.4) |
@@ -356,8 +356,8 @@ Alternatives to evaluate in Phase 1 with a one-day spike each:
 
 | Pipeline | Steps |
 |---|---|
-| **darling-engine CI** | Build desktop (Linux GCC/Clang, Windows MSVC) → unit tests → compile every shader to both targets → Emscripten build of examples → (optional) headless native WebGPU image tests → `conan create` + upload to a Conan remote (or GitHub Packages / Artifactory free tier) |
-| **showcases CI** | Resolve `darling-engine` from the remote → build desktop executables (attach to GitHub Releases) → Emscripten release build (`-O3`, `-flto`, `wasm-opt`) → upload `demos/<app>/` artifacts → trigger site deploy |
+| **plr-engine CI** | Build desktop (Linux GCC/Clang, Windows MSVC) → unit tests → compile every shader to both targets → Emscripten build of examples → (optional) headless native WebGPU image tests → `conan create` + upload to a Conan remote (or GitHub Packages / Artifactory free tier) |
+| **showcases CI** | Resolve `plr-engine` from the remote → build desktop executables (attach to GitHub Releases) → Emscripten release build (`-O3`, `-flto`, `wasm-opt`) → upload `demos/<app>/` artifacts → trigger site deploy |
 | **portfolio-site CI** | Fetch the latest demo artifacts → `astro build` → deploy to Cloudflare Pages |
 
 - Pin the Emscripten version (via `emsdk` in CI) so builds are reproducible.
@@ -383,7 +383,7 @@ There is no deadline, but each phase ends in a usable, showable state.
 - Write down the NDA-safe description of your automotive work.
 - Collect content: CV data, project descriptions.
 - **Record reference material from the existing builds** before anything changes: screenshots and videos (these become the website fallbacks) and, for 3D smoke, dumped buffers after N steps (solver regression reference). RealtimeSmokeSimulation must be built with its pinned EasyOpenGL submodule (`d55cdb1`); SimplePathTracer builds with its own submodules + system GLEW.
-- Create `darling-engine`, `showcases` and `portfolio-site` repos: CMake presets, Conan profiles (desktop + Emscripten), lockfiles, clang-format, licence, CI skeletons.
+- Create `plr-engine`, `showcases` and `portfolio-site` repos: CMake presets, Conan profiles (desktop + Emscripten), lockfiles, clang-format, licence, CI skeletons.
 - **Exit:** the three repos exist and build an empty app on desktop and web; reference media and data are recorded.
 
 ### Phase 1: Engine API and OpenGL backend
@@ -413,7 +413,7 @@ There is no deadline, but each phase ends in a usable, showable state.
 ### Phase 4: Portfolio website
 - Set up the Astro project, design system/theme, content collections and all sections (§7.1).
 - Add the `DemoCanvas` island with lazy loading, capability detection, fallback videos and HTML parameter controls.
-- Write the showcase detail pages and the darling-engine architecture write-up.
+- Write the showcase detail pages and the plr-engine architecture write-up.
 - Generate the PDF CV from the shared data.
 - **Exit:** the site is deployed on a custom domain with live demos.
 
@@ -448,7 +448,7 @@ There is no deadline, but each phase ends in a usable, showable state.
 
 ## 12. Definition of Done
 
-- [ ] `darling-engine` builds for desktop (OpenGL) and web (WebGPU) from one codebase, with docs, examples, Conan package and CI; desktop debug builds support shader hot reload.
+- [ ] `plr-engine` builds for desktop (OpenGL) and web (WebGPU) from one codebase, with docs, examples, Conan package and CI; desktop debug builds support shader hot reload.
 - [ ] smoke3d, smoke2d, cloud and pathtracer (in `showcases`) run natively and in the browser with comparable output, verified by image and solver regression tests.
 - [ ] The portfolio site (`portfolio-site`) is live on a custom domain, covering profile, experience, skills, showcases with live demos and fallbacks, hobby projects, contact and the PDF CV.
 - [ ] EasyOpenGL, RealtimeSmokeSimulation and SimplePathTracer are archived with pointers to the new repos.

@@ -1,5 +1,6 @@
 build/
 .cache/
+.idea/
 CMakeUserPresets.json
 compile_commands.json
 conan.lock.bak

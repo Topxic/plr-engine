@@ -1,8 +1,8 @@
 #pragma once
 
-#include "darling/shader/ReloadableShader.h"
+#include "plr/shader/ReloadableShader.h"
 
-namespace darling::shader {
+namespace plr::shader {
 
 /// A compute pipeline that follows its shader file (and includes) while the app runs. When a
 /// reload fails the previous pipeline stays active and the error is logged.
@@ -52,4 +52,4 @@ private:
     uint32_t version_ = 0;
 };
 
-} // namespace darling::shader
+} // namespace plr::shader

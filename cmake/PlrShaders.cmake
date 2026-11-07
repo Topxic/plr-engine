@@ -1,9 +1,9 @@
-# darling_compile_shaders(<target> <out_dir> <src_dir> <shader files...>)
+# plr_compile_shaders(<target> <out_dir> <src_dir> <shader files...>)
 # Compiles Vulkan-style GLSL to SPIR-V headers (k_<name>_<ext>) at build time and adds them to
 # <target>. SPIRV-Cross/WGSL steps come later (plan §6).
 find_program(GLSLANG_VALIDATOR glslangValidator REQUIRED)
 
-function(darling_compile_shaders target out_dir src_dir)
+function(plr_compile_shaders target out_dir src_dir)
     file(MAKE_DIRECTORY ${out_dir})
     set(spv)
     foreach(src IN LISTS ARGN)

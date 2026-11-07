@@ -1,12 +1,12 @@
 #pragma once
 
-#include "darling/rhi/Device.h"
+#include "plr/rhi/Device.h"
 
 #include <webgpu/webgpu.h>
 
 #include <memory>
 
-namespace darling::rhi::webgpu {
+namespace plr::rhi::webgpu {
 
 /// The WebGPU implementation of the RHI. The platform layer owns instance/adapter/device creation
 /// (they are asynchronous in the browser) and the swapchain; this class wraps the result.
@@ -27,4 +27,4 @@ public:
     virtual WGPUTextureView surfaceView() const = 0;
 };
 
-} // namespace darling::rhi::webgpu
+} // namespace plr::rhi::webgpu

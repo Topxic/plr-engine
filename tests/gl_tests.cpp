@@ -1,6 +1,6 @@
 // Headless-ish OpenGL backend tests: hidden window, offscreen rendering, readback.
 #include "GLDevice.h"
-#include "darling/shader/ReloadableShader.h"
+#include "plr/shader/ReloadableShader.h"
 
 #include "fill.comp.spv.h"
 #include "test.frag.spv.h"
@@ -16,8 +16,8 @@
 #include <thread>
 #include <cstring>
 
-using namespace darling;
-using namespace darling::rhi;
+using namespace plr;
+using namespace plr::rhi;
 
 static int failures = 0;
 #define CHECK(c)                                                                                   \
@@ -125,7 +125,7 @@ static void writeFile(const std::filesystem::path& p, const std::string& t) {
 
 // A broken edit keeps the previous module; fixing the file brings the new one in.
 static void testHotReload(Device& dev) {
-    const auto dir = std::filesystem::temp_directory_path() / "darling_reload_test";
+    const auto dir = std::filesystem::temp_directory_path() / "plr_reload_test";
     std::filesystem::create_directories(dir);
     const auto path = dir / "r.frag";
     const std::string good = R"(#version 450
@@ -163,7 +163,7 @@ int main() {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    GLFWwindow* w = glfwCreateWindow(64, 64, "darling gl tests", nullptr, nullptr);
+    GLFWwindow* w = glfwCreateWindow(64, 64, "plr gl tests", nullptr, nullptr);
     if (!w) {
         std::printf("no OpenGL 4.3 context available, skipping\n");
         glfwTerminate();

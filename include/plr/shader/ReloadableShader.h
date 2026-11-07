@@ -1,11 +1,11 @@
 #pragma once
 
-#include "darling/rhi/Device.h"
-#include "darling/shader/ShaderCompiler.h"
+#include "plr/rhi/Device.h"
+#include "plr/shader/ShaderCompiler.h"
 
 #include <memory>
 
-namespace darling::shader {
+namespace plr::shader {
 
 /// A shader module that can be recompiled while the app runs (desktop debug builds).
 /// A failed reload logs the error and keeps the previous module, so a typo never kills the app.
@@ -39,4 +39,4 @@ private:
     std::string lastError_;
 };
 
-} // namespace darling::shader
+} // namespace plr::shader

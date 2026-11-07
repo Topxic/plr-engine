@@ -1,6 +1,6 @@
-#include "darling/platform/Input.h"
+#include "plr/platform/Input.h"
 
-namespace darling::platform {
+namespace plr::platform {
 
 std::string_view toString(Key key) {
     static constexpr std::string_view letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -60,4 +60,4 @@ void InputState::endFrame() {
     scroll_ = 0;
 }
 
-} // namespace darling::platform
+} // namespace plr::platform

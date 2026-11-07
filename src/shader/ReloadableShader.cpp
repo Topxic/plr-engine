@@ -1,13 +1,13 @@
-#include "darling/shader/ReloadableShader.h"
+#include "plr/shader/ReloadableShader.h"
 
-#include "darling/shader/Reflection.h"
+#include "plr/shader/Reflection.h"
 
 #include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
 
-namespace darling::shader {
+namespace plr::shader {
 
 ReloadableShader::ReloadableShader(rhi::Device& device, std::filesystem::path path,
                                    std::vector<std::filesystem::path> includeDirs)
@@ -17,7 +17,7 @@ ReloadableShader::ReloadableShader(rhi::Device& device, std::filesystem::path pa
 
 bool ReloadableShader::reload() {
     const bool ok = compile(false);
-    if (!ok) std::fprintf(stderr, "[darling:shader] reload failed, keeping previous version\n%s\n",
+    if (!ok) std::fprintf(stderr, "[plr:shader] reload failed, keeping previous version\n%s\n",
                           lastError_.c_str());
     return ok;
 }
@@ -32,7 +32,7 @@ rhi::ShaderStage stageFromExtension(const std::filesystem::path& path) {
 
 #ifdef __EMSCRIPTEN__
 
-// Web: no shader compiler ships to the browser. The build (darling-shaderc + Naga) produced
+// Web: no shader compiler ships to the browser. The build (plr-shaderc + Naga) produced
 // <shader>.wgsl and <shader>.json next to the preloaded files; hot reload is unavailable.
 bool ReloadableShader::compile(bool) {
     auto read = [](const std::filesystem::path& p, std::string& out) {
@@ -120,4 +120,4 @@ bool ReloadableShader::compile(bool first) {
 
 #endif
 
-} // namespace darling::shader
+} // namespace plr::shader

@@ -1,12 +1,12 @@
 #pragma once
 
 // Input glue shared by the desktop (GLFW) and web (emscripten GLFW port) platforms.
-#include "darling/platform/App.h"
+#include "plr/platform/App.h"
 
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 
-namespace darling::platform {
+namespace plr::platform {
 namespace {
 
 Key translateKey(int k) {
@@ -69,4 +69,4 @@ inline void installInputCallbacks(GLFWwindow* window, WindowState& state) {
 }
 
 } // namespace
-} // namespace darling::platform
+} // namespace plr::platform

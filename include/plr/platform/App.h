@@ -1,19 +1,19 @@
 #pragma once
 
-#include "darling/platform/Input.h"
+#include "plr/platform/Input.h"
 
 #include <functional>
 #include <memory>
 #include <string>
 
-namespace darling::rhi {
+namespace plr::rhi {
 class Device;
 }
 
-namespace darling::platform {
+namespace plr::platform {
 
 struct AppConfig {
-    std::string title = "darling";
+    std::string title = "plr";
     uint32_t width = 1280, height = 720;
     /// Web: CSS selector of the canvas element. Ignored on desktop.
     std::string canvasSelector = "#canvas";
@@ -29,7 +29,7 @@ public:
     /// `input` holds this frame's state; mouse events over ImGui windows are not forwarded.
     virtual void onUpdate(float dt, const InputState& input) = 0;
     virtual void onRender() = 0;
-    /// Called between ImGui::NewFrame and ImGui::Render; build UI with ImGui or darling::ui here.
+    /// Called between ImGui::NewFrame and ImGui::Render; build UI with ImGui or plr::ui here.
     virtual void onGui() {}
     virtual void onResize(uint32_t width, uint32_t height) { (void)width; (void)height; }
     virtual void onShutdown() {}
@@ -38,4 +38,4 @@ public:
 /// Implemented by each platform backend (glfw / web). Returns the process exit code.
 int run(const AppConfig& config, std::unique_ptr<App> app);
 
-} // namespace darling::platform
+} // namespace plr::platform

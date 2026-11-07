@@ -10,11 +10,11 @@
 #include <variant>
 #include <vector>
 
-namespace darling::shader {
+namespace plr::shader {
 struct BlockInfo;
 }
 
-namespace darling::core {
+namespace plr::core {
 
 using PropertyValue = std::variant<bool, int, float, glm::vec2, glm::vec3, glm::ivec2, glm::ivec3>;
 
@@ -88,4 +88,4 @@ template <typename T> void PropertySystem::set(const std::string& name, T value)
     p->value = clampValue(PropertyValue(value), p->min, p->max);
 }
 
-} // namespace darling::core
+} // namespace plr::core

@@ -11,7 +11,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "DARLING_BUILD_EXAMPLES": "ON"
+        "PLR_BUILD_EXAMPLES": "ON"
       },
       "toolchainFile": "${sourceDir}/build/conan/build/Debug/generators/conan_toolchain.cmake"
     },
@@ -20,7 +20,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "DARLING_BUILD_EXAMPLES": "ON"
+        "PLR_BUILD_EXAMPLES": "ON"
       },
       "toolchainFile": "${sourceDir}/build/conan/build/Release/generators/conan_toolchain.cmake"
     },
@@ -30,8 +30,9 @@
       "toolchainFile": "${sourceDir}/build/conan-web/build/Release/generators/conan_toolchain.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "DARLING_BUILD_TESTS": "OFF",
-        "DARLING_BUILD_EXAMPLES": "ON"
+        "PLR_NAGA": "$env{HOME}/.cargo/bin/naga",
+        "PLR_BUILD_TESTS": "OFF",
+        "PLR_BUILD_EXAMPLES": "ON"
       }
     },
     {
@@ -39,8 +40,8 @@
       "inherits": "web-debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "DARLING_BUILD_TESTS": "OFF",
-        "DARLING_BUILD_EXAMPLES": "ON"
+        "PLR_BUILD_TESTS": "OFF",
+        "PLR_BUILD_EXAMPLES": "ON"
       },
       "toolchainFile": "${sourceDir}/build/conan-web/build/Release/generators/conan_toolchain.cmake"
     }

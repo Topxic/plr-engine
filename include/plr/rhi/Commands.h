@@ -1,11 +1,11 @@
 #pragma once
 
-#include "darling/rhi/Pipeline.h"
+#include "plr/rhi/Pipeline.h"
 
 #include <array>
 #include <span>
 
-namespace darling::rhi {
+namespace plr::rhi {
 
 class ComputePass {
 public:
@@ -58,4 +58,4 @@ public:
                                     uint64_t dstOffset, uint64_t size) = 0;
 };
 
-} // namespace darling::rhi
+} // namespace plr::rhi

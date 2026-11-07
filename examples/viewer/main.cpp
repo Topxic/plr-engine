@@ -1,18 +1,18 @@
 // Viewer: orbit camera, property panel feeding a reflected uniform block, shaders compiled at
 // runtime with hot reload (edit examples/viewer/*.vert|frag while it runs), scene in a dock window.
-#include "darling/core/Camera.h"
-#include "darling/core/Controls.h"
-#include "darling/core/PropertySystem.h"
-#include "darling/platform/App.h"
-#include "darling/rhi/Device.h"
-#include "darling/shader/ReloadableShader.h"
-#include "darling/ui/Gui.h"
+#include "plr/core/Camera.h"
+#include "plr/core/Controls.h"
+#include "plr/core/PropertySystem.h"
+#include "plr/platform/App.h"
+#include "plr/rhi/Device.h"
+#include "plr/shader/ReloadableShader.h"
+#include "plr/ui/Gui.h"
 
 #include <glm/gtc/type_ptr.hpp>
 
 #include <cstring>
 
-using namespace darling;
+using namespace plr;
 
 namespace {
 
@@ -25,8 +25,8 @@ public:
             {"brightness", 1.0f, 1.0f, 0.0, 3.0, core::PropertyRole::Default},
         });
 
-        vs_ = std::make_unique<shader::ReloadableShader>(device, DARLING_VIEWER_SHADERS "/viewer.vert");
-        fs_ = std::make_unique<shader::ReloadableShader>(device, DARLING_VIEWER_SHADERS "/viewer.frag");
+        vs_ = std::make_unique<shader::ReloadableShader>(device, PLR_VIEWER_SHADERS "/viewer.vert");
+        fs_ = std::make_unique<shader::ReloadableShader>(device, PLR_VIEWER_SHADERS "/viewer.frag");
 
         // Unit cube centered at the origin, one color per corner.
         const float vertices[] = {
@@ -167,7 +167,7 @@ private:
 
 int main() {
     platform::AppConfig config;
-    config.title = "darling: viewer";
+    config.title = "plr: viewer";
     config.width = 1400;
     config.height = 800;
     return platform::run(config, std::make_unique<ViewerApp>());

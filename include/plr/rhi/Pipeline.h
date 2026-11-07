@@ -1,8 +1,8 @@
 #pragma once
 
-#include "darling/rhi/Resources.h"
+#include "plr/rhi/Resources.h"
 
-namespace darling::rhi {
+namespace plr::rhi {
 
 struct BindGroupLayoutEntry {
     uint32_t binding = 0;
@@ -88,4 +88,4 @@ public:
     virtual ~ComputePipeline() = default;
 };
 
-} // namespace darling::rhi
+} // namespace plr::rhi

@@ -2,8 +2,8 @@ from conan import ConanFile
 from conan.tools.cmake import CMake, cmake_layout, CMakeToolchain
 
 
-class DarlingEngine(ConanFile):
-    name = "darling-engine"
+class PlrEngine(ConanFile):
+    name = "plr-engine"
     version = "0.1.0"
     settings = "os", "compiler", "build_type", "arch"
     exports_sources = "CMakeLists.txt", "include/*", "src/*", "tests/*"
@@ -37,4 +37,4 @@ class DarlingEngine(ConanFile):
         CMake(self).install()
 
     def package_info(self):
-        self.cpp_info.libs = ["darling"]
+        self.cpp_info.libs = ["plr"]

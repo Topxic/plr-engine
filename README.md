@@ -1,4 +1,4 @@
-# darling-engine
+# plr-engine
 
 Cross-platform graphics engine with a backend-agnostic, WebGPU-shaped rendering API (RHI).
 Planned backends: OpenGL 4.3+ (desktop) and WebGPU (web via Emscripten). See
@@ -9,17 +9,17 @@ Planned backends: OpenGL 4.3+ (desktop) and WebGPU (web via Emscripten). See
 Phase 0/1 scaffold:
 
 - [x] CMake + presets, Conan recipe, clang-format
-- [x] RHI public headers (`include/darling/rhi`): device, resources, pipelines, bind groups, command encoders, limits
+- [x] RHI public headers (`include/plr/rhi`): device, resources, pipelines, bind groups, command encoders, limits
 - [x] Platform `App` interface and engine-owned input enum/state
 - [x] OpenGL backend (`src/rhi/opengl`), GLFW platform (`src/platform/glfw`), triangle example
 - [x] GL error checking (debug), async texture/buffer readback, offscreen render + dynamic-offset compute tests
-- [x] Shader compiler (`darling/shader`): GLSL 450 → SPIR-V with `#include`, file-mapped errors, SPIR-V → GLSL 430, block reflection, file watcher
+- [x] Shader compiler (`plr/shader`): GLSL 450 → SPIR-V with `#include`, file-mapped errors, SPIR-V → GLSL 430, block reflection, file watcher
 - [ ] Shader build-time embedding, WGSL output, pipeline rebuild on `ReloadableShader::version()` change in the apps
 - [x] Camera, free/orbital controls, PropertySystem (JSON presets, shader-block output), `ReloadableShader`
-- [x] ImGui (docking): `darling/ui` property panel, dockable scene viewport, `viewer` example (orbit camera, hot-reloaded shaders)
+- [x] ImGui (docking): `plr/ui` property panel, dockable scene viewport, `viewer` example (orbit camera, hot-reloaded shaders)
 - [x] `ReloadableComputePipeline` / `ReloadableRenderPipeline`, combined texture+sampler bindings, cull mode, Y-up capable orbit controls
 - [x] WebGPU backend (`src/rhi/webgpu`, emdawnwebgpu) and web platform (`src/platform/web`, emscripten GLFW port); `viewer` runs in the browser
-- [x] Build-time shader path for the web: `darling-shaderc` (GLSL → SPIR-V + reflection JSON) and Naga (SPIR-V → WGSL)
+- [x] Build-time shader path for the web: `plr-shaderc` (GLSL → SPIR-V + reflection JSON) and Naga (SPIR-V → WGSL)
 
 ## Build
 
@@ -33,18 +33,18 @@ ctest --test-dir build/desktop-debug
 build/desktop-debug/examples/triangle
 ```
 
-`glm` and `nlohmann_json` are required for every configuration; `-DDARLING_BUILD_OPENGL=OFF` skips GLFW, GLEW, glslang and SPIRV-Cross.
+`glm` and `nlohmann_json` are required for every configuration; `-DPLR_BUILD_OPENGL=OFF` skips GLFW, GLEW, glslang and SPIRV-Cross.
 
 Web presets (`web-debug`, `web-release`) require `EMSDK` to point at a pinned emsdk install.
 
 ## Web build
 
-Needs [emsdk](https://github.com/emscripten-core/emsdk) 6.0.13 (pinned), `naga-cli` 29.x and a desktop build (it provides `darling-shaderc`):
+Needs [emsdk](https://github.com/emscripten-core/emsdk) 6.0.13 (pinned), `naga-cli` 29.x and a desktop build (it provides `plr-shaderc`):
 
 ```
 source ~/emsdk/emsdk_env.sh                 # sets EMSDK
 export NAGA_HOME=/path/to/naga              # contains bin/naga (cargo install naga-cli --version "^29" --root $NAGA_HOME)
-./conan-install.sh Release                  # desktop dependencies, once (builds darling-shaderc)
+./conan-install.sh Release                  # desktop dependencies, once (builds plr-shaderc)
 cmake --preset desktop-release && cmake --build --preset desktop-release
 ./conan-install-web.sh                      # wasm dependencies (profiles/emscripten)
 cmake --preset web-release && cmake --build --preset web-release

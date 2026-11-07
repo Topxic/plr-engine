@@ -1,10 +1,10 @@
-#include "darling/ui/Gui.h"
+#include "plr/ui/Gui.h"
 
 #include <imgui.h>
 
 #include <algorithm>
 
-namespace darling::ui {
+namespace plr::ui {
 using core::Property;
 using core::PropertyRole;
 
@@ -117,4 +117,4 @@ glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture) {
     return size;
 }
 
-} // namespace darling::ui
+} // namespace plr::ui

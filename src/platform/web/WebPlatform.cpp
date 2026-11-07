@@ -4,8 +4,8 @@
 #include "../glfw/GlfwInput.h"
 #include "../../rhi/webgpu/WebGPUDevice.h"
 
-#include "darling/platform/App.h"
-#include "darling/ui/Gui.h"
+#include "plr/platform/App.h"
+#include "plr/ui/Gui.h"
 
 #include <emscripten/emscripten.h>
 #include <GLFW/emscripten_glfw3.h>
@@ -17,11 +17,11 @@
 #include <cstdio>
 #include <vector>
 
-namespace darling::rhi::webgpu {
+namespace plr::rhi::webgpu {
 void uncapturedErrorCallback(WGPUDevice const*, WGPUErrorType, WGPUStringView, void*, void*);
 }
 
-namespace darling::platform {
+namespace plr::platform {
 namespace {
 
 struct Web {
@@ -41,7 +41,7 @@ struct Web {
 Web* g = nullptr;
 
 void fail(const char* what) {
-    std::fprintf(stderr, "[darling:web] %s\n", what);
+    std::fprintf(stderr, "[plr:web] %s\n", what);
     EM_ASM({ document.title = 'WebGPU unavailable'; });
 }
 
@@ -126,7 +126,7 @@ void start() {
 
 void onDevice(WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView message, void*, void*) {
     if (status != WGPURequestDeviceStatus_Success) {
-        std::fprintf(stderr, "[darling:web] device request failed: %.*s\n", int(message.length), message.data);
+        std::fprintf(stderr, "[plr:web] device request failed: %.*s\n", int(message.length), message.data);
         return fail("could not create a WebGPU device");
     }
     g->device = device;
@@ -135,7 +135,7 @@ void onDevice(WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView 
 
 void onAdapter(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUStringView message, void*, void*) {
     if (status != WGPURequestAdapterStatus_Success) {
-        std::fprintf(stderr, "[darling:web] adapter request failed: %.*s\n", int(message.length), message.data);
+        std::fprintf(stderr, "[plr:web] adapter request failed: %.*s\n", int(message.length), message.data);
         return fail("no WebGPU adapter");
     }
     auto& w = *g;
@@ -202,4 +202,4 @@ int run(const AppConfig& config, std::unique_ptr<App> app) {
     return 0; // the rest happens in callbacks and the animation-frame loop
 }
 
-} // namespace darling::platform
+} // namespace plr::platform

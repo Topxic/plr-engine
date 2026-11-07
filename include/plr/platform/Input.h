@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace darling::platform {
+namespace plr::platform {
 
 /// Engine-owned key codes, so the GLFW and web platforms feed the same API.
 enum class Key : uint16_t {
@@ -50,4 +50,4 @@ private:
     float mouseX_ = 0, mouseY_ = 0, prevMouseX_ = 0, prevMouseY_ = 0, scroll_ = 0;
 };
 
-} // namespace darling::platform
+} // namespace plr::platform

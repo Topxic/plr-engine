@@ -2,7 +2,7 @@
 
 #include <glm/glm.hpp>
 
-namespace darling::core {
+namespace plr::core {
 
 /// Backend-independent camera (eye/center/up). Z-up by default, as in the showcases.
 class Camera {
@@ -50,4 +50,4 @@ private:
     float left_, right_, bottom_, top_;
 };
 
-} // namespace darling::core
+} // namespace plr::core

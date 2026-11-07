@@ -1,11 +1,11 @@
 #pragma once
 
-#include "darling/core/PropertySystem.h"
-#include "darling/rhi/Resources.h"
+#include "plr/core/PropertySystem.h"
+#include "plr/rhi/Resources.h"
 
 #include <glm/glm.hpp>
 
-namespace darling::ui {
+namespace plr::ui {
 
 /// Full-window dockspace; the central node is transparent so the default framebuffer shows
 /// through. Called by the platform every frame before App::onGui.
@@ -28,4 +28,4 @@ glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture);
 /// first render target.
 glm::uvec2 initialViewportSize();
 
-} // namespace darling::ui
+} // namespace plr::ui

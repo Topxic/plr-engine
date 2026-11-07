@@ -1,13 +1,13 @@
 #pragma once
 
-#include "darling/rhi/Types.h"
+#include "plr/rhi/Types.h"
 
 #include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace darling::rhi {
+namespace plr::rhi {
 
 struct BufferDesc {
     uint64_t size = 0;
@@ -69,4 +69,4 @@ public:
     virtual ShaderStage stage() const = 0;
 };
 
-} // namespace darling::rhi
+} // namespace plr::rhi

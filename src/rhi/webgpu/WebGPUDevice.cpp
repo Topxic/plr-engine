@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace darling::rhi::webgpu {
+namespace plr::rhi::webgpu {
 namespace {
 
 WGPUStringView sv(const char* s) { return WGPUStringView{s, WGPU_STRLEN}; }
@@ -235,7 +235,7 @@ struct WebCommandEncoder final : CommandEncoder {
 };
 
 void onError(WGPUDevice const*, WGPUErrorType type, WGPUStringView message, void*, void*) {
-    std::fprintf(stderr, "[darling:webgpu] error %d: %.*s\n", int(type), int(message.length),
+    std::fprintf(stderr, "[plr:webgpu] error %d: %.*s\n", int(type), int(message.length),
                  message.data);
 }
 
@@ -678,4 +678,4 @@ void uncapturedErrorCallback(WGPUDevice const* d, WGPUErrorType t, WGPUStringVie
     onError(d, t, m, a, b);
 }
 
-} // namespace darling::rhi::webgpu
+} // namespace plr::rhi::webgpu

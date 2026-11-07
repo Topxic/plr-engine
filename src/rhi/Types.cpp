@@ -1,6 +1,6 @@
-#include "darling/rhi/Types.h"
+#include "plr/rhi/Types.h"
 
-namespace darling::rhi {
+namespace plr::rhi {
 
 std::string_view toString(Format format) {
     switch (format) {
@@ -42,4 +42,4 @@ uint32_t bytesPerTexel(Format format) {
     return 0;
 }
 
-} // namespace darling::rhi
+} // namespace plr::rhi

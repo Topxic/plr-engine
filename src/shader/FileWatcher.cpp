@@ -1,8 +1,8 @@
-#include "darling/shader/ShaderCompiler.h"
+#include "plr/shader/ShaderCompiler.h"
 
 #include <system_error>
 
-namespace darling::shader {
+namespace plr::shader {
 namespace fs = std::filesystem;
 
 void FileWatcher::track(const std::vector<fs::path>& files) {
@@ -28,4 +28,4 @@ bool FileWatcher::pollChanged() {
     return changed;
 }
 
-} // namespace darling::shader
+} // namespace plr::shader

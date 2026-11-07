@@ -1,9 +1,9 @@
 #pragma once
 
-#include "darling/core/Camera.h"
-#include "darling/platform/Input.h"
+#include "plr/core/Camera.h"
+#include "plr/platform/Input.h"
 
-namespace darling::core {
+namespace plr::core {
 
 class Controls {
 public:
@@ -53,4 +53,4 @@ private:
     float minRadius_ = 0.01f, maxRadius_ = 1e6f;
 };
 
-} // namespace darling::core
+} // namespace plr::core

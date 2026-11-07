@@ -1,8 +1,8 @@
-#include "darling/core/Camera.h"
+#include "plr/core/Camera.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
-namespace darling::core {
+namespace plr::core {
 
 Camera::Camera(glm::vec3 eye, glm::vec3 center, glm::vec3 up)
     : eye_(eye), center_(center), up_(glm::normalize(up)) {}
@@ -26,4 +26,4 @@ glm::mat4 OrthographicCamera::projectionMatrix() const {
     return glm::ortho(left_, right_, bottom_, top_, near_, far_);
 }
 
-} // namespace darling::core
+} // namespace plr::core

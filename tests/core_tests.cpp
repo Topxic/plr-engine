@@ -1,13 +1,13 @@
-#include "darling/core/Camera.h"
-#include "darling/core/Controls.h"
-#include "darling/core/PropertySystem.h"
-#include "darling/shader/ShaderCompiler.h"
+#include "plr/core/Camera.h"
+#include "plr/core/Controls.h"
+#include "plr/core/PropertySystem.h"
+#include "plr/shader/ShaderCompiler.h"
 
 #include <cstdio>
 #include <cstring>
 
-using namespace darling;
-using namespace darling::core;
+using namespace plr;
+using namespace plr::core;
 
 static int failures = 0;
 #define CHECK(c)                                                                                   \
@@ -22,11 +22,11 @@ static bool near(float a, float b) { return std::abs(a - b) < 1e-4f; }
 
 int main() {
     // The presets of the old projects load unchanged.
-    auto smoke = PropertySystem::fromJsonFile(DARLING_TEST_DATA "/smokeProperties3d.json");
+    auto smoke = PropertySystem::fromJsonFile(PLR_TEST_DATA "/smokeProperties3d.json");
     CHECK(smoke.has("gridResolution") && smoke.has("gravity") && smoke.has("reset"));
     CHECK(smoke.get<glm::ivec3>("gridResolution") == glm::ivec3(32, 32, 128));
     CHECK(smoke.all().size() == 13);
-    auto cloud = PropertySystem::fromJsonFile(DARLING_TEST_DATA "/cloudProperties.json");
+    auto cloud = PropertySystem::fromJsonFile(PLR_TEST_DATA "/cloudProperties.json");
     CHECK(cloud.has("lightColor"));
     bool sawColor = false, sawButton = false;
     for (const auto& p : cloud.all()) {
@@ -49,7 +49,7 @@ int main() {
     auto copy = PropertySystem::fromJsonString(smoke.toJsonString());
     CHECK(copy.get<int>("totalIterations") == 7);
     CHECK(copy.all().size() == smoke.all().size());
-    auto fresh = PropertySystem::fromJsonFile(DARLING_TEST_DATA "/smokeProperties3d.json");
+    auto fresh = PropertySystem::fromJsonFile(PLR_TEST_DATA "/smokeProperties3d.json");
     CHECK(fresh.applyPreset(copy).empty());
     CHECK(fresh.get<int>("totalIterations") == 7);
 

@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace darling::rhi {
+namespace plr::rhi {
 
 /// Texture/vertex formats shared by both backends. Only formats that are
 /// renderable/filterable on core WebGPU are listed (see plan §6.3).
@@ -68,7 +68,7 @@ enum class BindingType : uint8_t {
 enum class LoadOp : uint8_t { Load, Clear };
 enum class IndexFormat : uint8_t { Uint16, Uint32 };
 
-#define DARLING_ENUM_FLAGS(T)                                                                      \
+#define PLR_ENUM_FLAGS(T)                                                                      \
     constexpr T operator|(T a, T b) {                                                              \
         return static_cast<T>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b));                \
     }                                                                                              \
@@ -77,10 +77,10 @@ enum class IndexFormat : uint8_t { Uint16, Uint32 };
     }                                                                                              \
     constexpr bool any(T a) { return static_cast<uint32_t>(a) != 0; }
 
-DARLING_ENUM_FLAGS(BufferUsage)
-DARLING_ENUM_FLAGS(TextureUsage)
-DARLING_ENUM_FLAGS(ShaderStage)
-#undef DARLING_ENUM_FLAGS
+PLR_ENUM_FLAGS(BufferUsage)
+PLR_ENUM_FLAGS(TextureUsage)
+PLR_ENUM_FLAGS(ShaderStage)
+#undef PLR_ENUM_FLAGS
 
 /// Device limits/features. Apps adapt to these instead of assuming desktop GL
 /// limits. Defaults are the WebGPU baseline limits.
@@ -120,4 +120,4 @@ std::string_view toString(Format format);
 /// Bytes per texel/element of `format`; 0 for Undefined.
 uint32_t bytesPerTexel(Format format);
 
-} // namespace darling::rhi
+} // namespace plr::rhi

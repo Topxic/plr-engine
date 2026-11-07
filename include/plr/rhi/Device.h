@@ -1,11 +1,11 @@
 #pragma once
 
-#include "darling/rhi/Commands.h"
+#include "plr/rhi/Commands.h"
 
 #include <functional>
 #include <span>
 
-namespace darling::rhi {
+namespace plr::rhi {
 
 enum class Backend { OpenGL, WebGPU };
 
@@ -43,4 +43,4 @@ public:
     virtual void poll() = 0;
 };
 
-} // namespace darling::rhi
+} // namespace plr::rhi

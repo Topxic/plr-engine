@@ -1,6 +1,6 @@
 #pragma once
 
-#include "darling/rhi/Types.h"
+#include "plr/rhi/Types.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace darling::shader {
+namespace plr::shader {
 
 struct CompileResult {
     bool ok = false;
@@ -78,4 +78,4 @@ private:
     std::vector<Entry> files_;
 };
 
-} // namespace darling::shader
+} // namespace plr::shader

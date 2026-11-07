@@ -1,7 +1,7 @@
 #include <GL/glew.h> // must precede GLFW
 
-#include "darling/platform/App.h"
-#include "darling/rhi/Device.h"
+#include "plr/platform/App.h"
+#include "plr/rhi/Device.h"
 
 #include "../../rhi/opengl/GLDevice.h"
 
@@ -10,13 +10,13 @@
 #include <imgui_impl_opengl3.h>
 
 #include "GlfwInput.h"
-#include "darling/ui/Gui.h"
+#include "plr/ui/Gui.h"
 
 #include <GLFW/glfw3.h>
 
 #include <cstdio>
 
-namespace darling::platform {
+namespace plr::platform {
 
 int run(const AppConfig& config, std::unique_ptr<App> app) {
     if (!glfwInit()) return 1;
@@ -96,4 +96,4 @@ int run(const AppConfig& config, std::unique_ptr<App> app) {
     return 0;
 }
 
-} // namespace darling::platform
+} // namespace plr::platform

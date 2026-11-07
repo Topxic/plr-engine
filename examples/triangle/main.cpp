@@ -1,12 +1,12 @@
-#include "darling/platform/App.h"
-#include "darling/rhi/Device.h"
+#include "plr/platform/App.h"
+#include "plr/rhi/Device.h"
 
 #include "triangle.frag.spv.h"
 #include "triangle.vert.spv.h"
 
 #include <cstring>
 
-using namespace darling;
+using namespace plr;
 
 namespace {
 
@@ -67,6 +67,6 @@ private:
 
 int main() {
     platform::AppConfig config;
-    config.title = "darling: triangle";
+    config.title = "plr: triangle";
     return platform::run(config, std::make_unique<TriangleApp>());
 }

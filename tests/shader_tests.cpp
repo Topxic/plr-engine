@@ -1,12 +1,12 @@
-#include "darling/shader/Reflection.h"
-#include "darling/shader/ShaderCompiler.h"
+#include "plr/shader/Reflection.h"
+#include "plr/shader/ShaderCompiler.h"
 
 #include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <thread>
 
-using namespace darling;
+using namespace plr;
 namespace fs = std::filesystem;
 
 static int failures = 0;
@@ -23,7 +23,7 @@ static void write(const fs::path& p, const std::string& text) {
 }
 
 int main() {
-    const fs::path dir = fs::temp_directory_path() / "darling_shader_tests";
+    const fs::path dir = fs::temp_directory_path() / "plr_shader_tests";
     fs::create_directories(dir / "common");
 
     write(dir / "common" / "params.glsl", R"(
