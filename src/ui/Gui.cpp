@@ -1,6 +1,9 @@
 #include "plr/ui/Gui.h"
 
+#include <glm/gtc/type_ptr.hpp>
 #include <imgui.h>
+// ImGuizmo.h does not include imgui.h itself.
+#include <ImGuizmo.h>
 
 #include <algorithm>
 
@@ -8,7 +11,20 @@ namespace plr::ui {
 using core::Property;
 using core::PropertyRole;
 
+namespace {
+// Scene image placement, recorded by beginSceneViewport for gizmo().
+struct SceneState {
+    bool active = false;  // inside begin/endSceneViewport with a visible image
+    bool hovered = false; // scene window hovered this frame
+    ImVec2 imageMin{0, 0}, imageSize{0, 0};
+    ImDrawList* drawList = nullptr;
+    bool gizmoHot = false; // a gizmo was hovered or used during the previous frame
+};
+SceneState scene;
+} // namespace
+
 void dockspace() {
+    ImGuizmo::BeginFrame();
     ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
 }
 
@@ -93,7 +109,7 @@ bool propertyPanel(const char* title, core::PropertySystem& properties, glm::vec
     return changed;
 }
 
-glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture) {
+glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture) {
     glm::uvec2 size(0);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     // The content is sized from the available region, so without an initial size the window
@@ -117,23 +133,65 @@ glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture) {
         lastWork = work;
         placeNextWindow({330, 10}, {fill.x, fill.y});
     }
-    const bool open = ImGui::Begin(title);
+    // Dragging a gizmo handle must not drag a floating scene window along with it.
+    const ImGuiWindowFlags flags = scene.gizmoHot ? ImGuiWindowFlags_NoMove : 0;
+    const bool open = ImGui::Begin(title, nullptr, flags);
     wasDocked = ImGui::IsWindowDocked();
+    scene.active = false;
+    scene.hovered = false;
+    scene.gizmoHot = false;
     if (open) {
         const ImVec2 avail = ImGui::GetContentRegionAvail();
         size = {uint32_t(std::max(avail.x, 0.f)), uint32_t(std::max(avail.y, 0.f))};
-        // The scene is interactive: let the app see mouse input while the cursor is over it.
-        if (ImGui::IsWindowHovered()) ImGui::SetNextFrameWantCaptureMouse(false);
+        scene.hovered = ImGui::IsWindowHovered();
 #ifdef __EMSCRIPTEN__
         const ImVec2 uv0(0, 0), uv1(1, 1); // WebGPU textures are top-down
 #else
         const ImVec2 uv0(0, 1), uv1(1, 0); // OpenGL textures are bottom-up, so flip v
 #endif
         ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture.nativeHandle())), avail, uv0, uv1);
+        scene.active = true;
+        scene.imageMin = ImGui::GetItemRectMin();
+        scene.imageSize = ImGui::GetItemRectSize();
+        scene.drawList = ImGui::GetWindowDrawList();
     }
-    ImGui::End();
-    ImGui::PopStyleVar();
     return size;
 }
+
+void endSceneViewport() {
+    // The scene is interactive: let the app see mouse input while the cursor is over it, unless
+    // a gizmo owns the mouse (otherwise the camera would orbit while dragging a handle).
+    if (scene.active && scene.hovered && !scene.gizmoHot) ImGui::SetNextFrameWantCaptureMouse(false);
+    scene.active = false;
+    scene.drawList = nullptr;
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
+glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture) {
+    const glm::uvec2 size = beginSceneViewport(title, texture);
+    endSceneViewport();
+    return size;
+}
+
+bool gizmo(const glm::mat4& view, const glm::mat4& projection, glm::mat4& model, GizmoOp op,
+           GizmoSpace space, const float* snap, int id) {
+    if (!scene.active || scene.imageSize.x <= 0 || scene.imageSize.y <= 0) return false;
+    static constexpr ImGuizmo::OPERATION ops[] = {ImGuizmo::TRANSLATE, ImGuizmo::ROTATE,
+                                                  ImGuizmo::SCALE, ImGuizmo::UNIVERSAL};
+    ImGuizmo::PushID(id);
+    ImGuizmo::SetOrthographic(false);
+    ImGuizmo::SetDrawlist(scene.drawList);
+    ImGuizmo::SetRect(scene.imageMin.x, scene.imageMin.y, scene.imageSize.x, scene.imageSize.y);
+    const bool changed = ImGuizmo::Manipulate(
+        glm::value_ptr(view), glm::value_ptr(projection), ops[int(op)],
+        space == GizmoSpace::Local ? ImGuizmo::LOCAL : ImGuizmo::WORLD, glm::value_ptr(model),
+        nullptr, snap);
+    scene.gizmoHot |= ImGuizmo::IsOver() || ImGuizmo::IsUsing();
+    ImGuizmo::PopID();
+    return changed;
+}
+
+bool gizmoCapturingMouse() { return scene.gizmoHot || ImGuizmo::IsUsingAny(); }
 
 } // namespace plr::ui

@@ -24,6 +24,27 @@ void placeNextWindow(glm::vec2 pos, glm::vec2 size);
 /// resize its render target (0 when the window is collapsed).
 glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture);
 
+/// Split form of sceneViewport for drawing overlays (gizmos) on top of the scene image:
+/// call beginSceneViewport, then gizmo() any number of times, then endSceneViewport.
+/// endSceneViewport must always be called, even when the returned size is 0.
+glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture);
+void endSceneViewport();
+
+enum class GizmoOp { Translate, Rotate, Scale, Universal };
+enum class GizmoSpace { Local, World };
+
+/// Transform gizmo over the current scene image (between begin/endSceneViewport). Works on any
+/// object with a model matrix: meshes, or SDF primitives evaluated at inverse(model) * p.
+/// `id` distinguishes several gizmos in one frame. `snap` points to 1 value (rotate, degrees)
+/// or 3 values (translate/scale) or is null. Returns true if `model` changed this frame.
+bool gizmo(const glm::mat4& view, const glm::mat4& projection, glm::mat4& model,
+           GizmoOp op = GizmoOp::Translate, GizmoSpace space = GizmoSpace::World,
+           const float* snap = nullptr, int id = 0);
+
+/// True while the mouse is over or dragging a gizmo. The scene viewport already withholds
+/// mouse input from the app in that case, so camera controls do not react.
+bool gizmoCapturingMouse();
+
 /// Size the scene window would like next frame, without drawing; use before creating the
 /// first render target.
 glm::uvec2 initialViewportSize();
