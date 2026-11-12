@@ -99,8 +99,27 @@ glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture) {
     // The content is sized from the available region, so without an initial size the window
     // would collapse to nothing and never grow.
     const ImVec2 work = ImGui::GetMainViewport()->WorkSize;
-    placeNextWindow({330, 10}, {std::max(work.x - 340, 200.f), std::max(work.y - 20, 200.f)});
-    if (ImGui::Begin(title)) {
+    const ImVec2 origin = ImGui::GetMainViewport()->WorkPos;
+    const ImVec2 pos(origin.x + 330, origin.y + 10);
+    const ImVec2 fill(std::max(work.x - 340, 200.f), std::max(work.y - 20, 200.f));
+    // Follow the host window: when the work area changes (browser resize, fullscreen), refit the
+    // scene to it. Between changes the user can still move or resize the window freely.
+    // The first frame is skipped (lastWork unset) so a layout restored from imgui.ini wins.
+    static ImVec2 lastWork(0, 0);
+    const bool firstFrame = lastWork.x == 0 && lastWork.y == 0;
+    // A docked window is resized by its dock node; forcing a position on it would undock it.
+    static bool wasDocked = false;
+    if (!firstFrame && !wasDocked && (work.x != lastWork.x || work.y != lastWork.y)) {
+        lastWork = work;
+        ImGui::SetNextWindowPos(pos, ImGuiCond_Always);
+        ImGui::SetNextWindowSize(fill, ImGuiCond_Always);
+    } else {
+        lastWork = work;
+        placeNextWindow({330, 10}, {fill.x, fill.y});
+    }
+    const bool open = ImGui::Begin(title);
+    wasDocked = ImGui::IsWindowDocked();
+    if (open) {
         const ImVec2 avail = ImGui::GetContentRegionAvail();
         size = {uint32_t(std::max(avail.x, 0.f)), uint32_t(std::max(avail.y, 0.f))};
         // The scene is interactive: let the app see mouse input while the cursor is over it.

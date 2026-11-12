@@ -47,6 +47,7 @@ void fail(const char* what) {
 
 void frame(void*) {
     auto& w = *g;
+    glfwPollEvents(); // emscripten GLFW applies pending canvas resizes (window resize, fullscreen) here
     int fbw, fbh;
     glfwGetFramebufferSize(w.window, &fbw, &fbh);
     if (fbw <= 0 || fbh <= 0) return;
