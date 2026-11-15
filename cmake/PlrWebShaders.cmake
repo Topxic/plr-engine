@@ -28,7 +28,7 @@ function(plr_add_web_shaders target)
     set(deps)
     foreach(dir IN LISTS A_INCLUDES)
         list(APPEND include_args -I ${dir})
-        file(GLOB glsl_includes CONFIGURE_DEPENDS ${dir}/*.glsl)
+        file(GLOB_RECURSE glsl_includes CONFIGURE_DEPENDS ${dir}/*.glsl)
         list(APPEND deps ${glsl_includes})
     endforeach()
 
@@ -36,8 +36,10 @@ function(plr_add_web_shaders target)
     set(outputs)
     foreach(name IN LISTS A_FILES)
         set(base ${A_OUT}/${name})
+        get_filename_component(base_dir ${base} DIRECTORY)
         add_custom_command(
             OUTPUT ${base}.wgsl ${base}.json
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${base_dir}
             COMMAND ${PLR_SHADERC} ${A_SRC}/${name} ${include_args} -o ${base}
             # Shaders are written for OpenGL clip space (y up), which is also WebGPU's.
             COMMAND ${PLR_NAGA} --keep-coordinate-space ${base}.spv ${base}.wgsl

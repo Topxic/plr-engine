@@ -15,6 +15,11 @@ public:
     /// swallow the cursor. The old EasyOpenGL controls always tracked the mouse.
     void setLookButton(platform::MouseButton b) { lookButton_ = b; }
     void setLookAroundSpeed(float v) { lookAroundSpeed_ = v; }
+    /// Ignored for (near) zero vectors.
+    void setWorldUp(glm::vec3 up) {
+        if (glm::length(up) > 1e-4f) worldUp_ = glm::normalize(up);
+    }
+    glm::vec3 worldUp() const { return worldUp_; }
 
     virtual void update(Camera& camera, const platform::InputState& input, float dt) = 0;
 
@@ -43,6 +48,8 @@ public:
                     glm::vec3 worldUp = {0, 0, 1})
         : Controls(lookAroundSpeed, worldUp), zoomSpeed_(zoomSpeed), center_(center) {}
     void update(Camera& camera, const platform::InputState& input, float dt) override;
+    void setCenter(glm::vec3 center) { center_ = center; }
+    glm::vec3 center() const { return center_; }
     void setRadiusLimits(float minRadius, float maxRadius) {
         minRadius_ = minRadius, maxRadius_ = maxRadius;
     }
