@@ -1,5 +1,6 @@
 // Viewer: orbit camera, property panel feeding a reflected uniform block, shaders compiled at
-// runtime with hot reload (edit examples/viewer/*.vert|frag while it runs), scene in a dock window.
+// runtime with hot reload (edit examples/viewer/*.vert|frag while it runs), scene in a dock window,
+// and a transform gizmo on the cube (W/E/R: translate/rotate/scale).
 #include "plr/core/Camera.h"
 #include "plr/core/Controls.h"
 #include "plr/core/PropertySystem.h"
@@ -9,6 +10,7 @@
 #include "plr/ui/Gui.h"
 
 #include <glm/gtc/type_ptr.hpp>
+#include <imgui.h>
 
 #include <cstring>
 
@@ -67,8 +69,16 @@ public:
 
     void onGui() override {
         ui::propertyPanel("Parameters", properties_);
-        const glm::uvec2 size = ui::sceneViewport("Scene", *color_);
-        if (size.x > 0 && size.y > 0) pendingSize_ = size;
+        gizmoPanel();
+
+        const glm::uvec2 size = ui::beginSceneViewport("Scene", *color_);
+        if (size.x > 0 && size.y > 0) {
+            pendingSize_ = size;
+            const float aspect = float(targetSize_.x) / float(targetSize_.y);
+            ui::gizmo(camera_.viewMatrix(), camera_.projectionMatrix(aspect), model_, gizmoOp_,
+                      gizmoSpace_, snapEnabled_ ? snapValues() : nullptr);
+        }
+        ui::endSceneViewport();
     }
 
     void onUpdate(float dt, const platform::InputState& input) override {
@@ -86,7 +96,7 @@ public:
 
     void onRender() override {
         const float aspect = float(targetSize_.x) / float(targetSize_.y);
-        const glm::mat4 mvp = camera_.projectionMatrix(aspect) * camera_.viewMatrix();
+        const glm::mat4 mvp = camera_.projectionMatrix(aspect) * camera_.viewMatrix() * model_;
         device_->writeBuffer(*cameraBuffer_, 0, std::as_bytes(std::span(glm::value_ptr(mvp), 16)));
 
         for (const auto& block : fs_->blocks()) {
@@ -112,6 +122,41 @@ public:
     }
 
 private:
+    void gizmoPanel() {
+        if (!ImGui::GetIO().WantTextInput) {
+            if (ImGui::IsKeyPressed(ImGuiKey_W, false)) gizmoOp_ = ui::GizmoOp::Translate;
+            if (ImGui::IsKeyPressed(ImGuiKey_E, false)) gizmoOp_ = ui::GizmoOp::Rotate;
+            if (ImGui::IsKeyPressed(ImGuiKey_R, false)) gizmoOp_ = ui::GizmoOp::Scale;
+        }
+        ui::placeNextWindow({10, 200}, {310, 170});
+        if (ImGui::Begin("Gizmo")) {
+            auto opButton = [&](const char* label, ui::GizmoOp op) {
+                if (ImGui::RadioButton(label, gizmoOp_ == op)) gizmoOp_ = op;
+            };
+            opButton("Translate (W)", ui::GizmoOp::Translate);
+            ImGui::SameLine();
+            opButton("Rotate (E)", ui::GizmoOp::Rotate);
+            opButton("Scale (R)", ui::GizmoOp::Scale);
+            ImGui::SameLine();
+            opButton("Universal", ui::GizmoOp::Universal);
+            bool local = gizmoSpace_ == ui::GizmoSpace::Local;
+            if (ImGui::Checkbox("Local space", &local))
+                gizmoSpace_ = local ? ui::GizmoSpace::Local : ui::GizmoSpace::World;
+            ImGui::Checkbox("Snap", &snapEnabled_);
+            if (ImGui::Button("Reset transform")) model_ = glm::mat4(1.0f);
+        }
+        ImGui::End();
+    }
+
+    const float* snapValues() {
+        switch (gizmoOp_) {
+        case ui::GizmoOp::Rotate: snap_ = glm::vec3(15.0f); break;
+        case ui::GizmoOp::Scale: snap_ = glm::vec3(0.25f); break;
+        default: snap_ = glm::vec3(0.5f); break;
+        }
+        return glm::value_ptr(snap_);
+    }
+
     void rebuildPipeline() {
         rhi::RenderPipelineDesc desc;
         desc.vertex = &vs_->module();
@@ -161,6 +206,11 @@ private:
     std::vector<std::unique_ptr<rhi::Texture>> retired_;
     glm::uvec2 targetSize_{1, 1}, pendingSize_{1, 1};
     std::string lastWarning_;
+    glm::mat4 model_{1.0f};
+    ui::GizmoOp gizmoOp_ = ui::GizmoOp::Translate;
+    ui::GizmoSpace gizmoSpace_ = ui::GizmoSpace::World;
+    bool snapEnabled_ = false;
+    glm::vec3 snap_{0.5f};
 };
 
 } // namespace

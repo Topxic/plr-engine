@@ -94,6 +94,21 @@ if(EMSCRIPTEN)
         -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB)
 endif()
 
+if(EMSCRIPTEN OR PLR_BUILD_OPENGL)
+    # ImGuizmo (transform gizmos for plr::ui). Not taken from Conan: ConanCenter's package is old
+    # and pins an older imgui. Only ImGuizmo.cpp is compiled, against the Conan imgui.
+    include(FetchContent)
+    FetchContent_Declare(imguizmo
+        GIT_REPOSITORY https://github.com/CedricGuillemet/ImGuizmo.git
+        GIT_TAG 105e4fde45e4e74aae8973d98750820ef7aca7e2
+        SOURCE_SUBDIR _no_cmake) # skip its CMakeLists (it builds extras and an example)
+    FetchContent_MakeAvailable(imguizmo)
+    target_sources(plr PRIVATE ${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp)
+    target_include_directories(plr PRIVATE ${imguizmo_SOURCE_DIR}/src)
+    # Third-party code: don't apply the project's warning flags to it.
+    set_source_files_properties(${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp PROPERTIES COMPILE_OPTIONS -w)
+endif()
+
 if(PLR_BUILD_OPENGL AND NOT EMSCRIPTEN)
     add_executable(plr-shaderc tools/shaderc/main.cpp)
     target_link_libraries(plr-shaderc PRIVATE plr::plr
