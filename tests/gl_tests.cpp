@@ -76,6 +76,62 @@ static void testTriangleOffscreen(Device& dev) {
     CHECK(called);
 }
 
+// A pipeline with depthWrite = false must not stop the next pass from clearing depth
+// (glClear honours glDepthMask; WebGPU clears regardless of pipeline state).
+static void testDepthClearAfterNoDepthWrite(Device& dev) {
+    const float vertices[] = {-1, -1, 1, 0, 0, 3, -1, 1, 0, 0, -1, 3, 1, 0, 0}; // covers the target
+    auto vb = dev.createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
+    dev.writeBuffer(*vb, 0, std::as_bytes(std::span(vertices)));
+    auto vs = dev.createShaderModule({ShaderStage::Vertex, "main", spirv(k_test_vert)});
+    auto fs = dev.createShaderModule({ShaderStage::Fragment, "main", spirv(k_test_frag)});
+    RenderPipelineDesc pd;
+    pd.vertex = vs.get();
+    pd.fragment = fs.get();
+    pd.vertexBuffers = {{5 * sizeof(float),
+                         false,
+                         {{0, Format::RG32Float, 0}, {1, Format::RGB32Float, 8}}}};
+    pd.colorFormats = {Format::RGBA8Unorm};
+    pd.depthFormat = Format::Depth32Float;
+    auto depthTested = dev.createRenderPipeline(pd);
+    pd.depthWrite = false;
+    auto noDepthWrite = dev.createRenderPipeline(pd);
+
+    TextureDesc td;
+    td.width = td.height = 8;
+    td.usage = TextureUsage::RenderTarget | TextureUsage::CopySrc;
+    auto target = dev.createTexture(td);
+    td.format = Format::Depth32Float;
+    td.usage = TextureUsage::RenderTarget;
+    auto depth = dev.createTexture(td);
+
+    auto enc = dev.createCommandEncoder();
+    // Pass A: depth cleared to 0 (everything fails LESS), then a no-depth-write pipeline is bound.
+    RenderPassDesc a;
+    a.colorAttachments = {{target.get(), LoadOp::Clear, {0, 0, 1, 1}}};
+    a.depth = depth.get();
+    a.clearDepth = 0.0f;
+    auto passA = enc->beginRenderPass(a);
+    passA->setPipeline(*noDepthWrite);
+    passA->end();
+    // Pass B: depth cleared to 1, so the triangle (depth 0.5) must pass and turn the target red.
+    RenderPassDesc b = a;
+    b.clearDepth = 1.0f;
+    auto passB = enc->beginRenderPass(b);
+    passB->setPipeline(*depthTested);
+    passB->setVertexBuffer(0, *vb);
+    passB->draw(3);
+    passB->end();
+    dev.submit(*enc);
+
+    bool called = false;
+    dev.readTextureAsync(*target, [&](std::span<const std::byte> px) {
+        called = true;
+        CHECK(px.size() == 256 && uint8_t(px[0]) == 255 && uint8_t(px[2]) == 0);
+    });
+    dev.poll();
+    CHECK(called);
+}
+
 // Two dispatches in one pass with different dynamic offsets into one uniform buffer.
 static void testDynamicOffsetCompute(Device& dev) {
     const uint64_t slot = alignUp(sizeof(uint32_t), dev.limits().minUniformBufferOffsetAlignment);
@@ -178,6 +234,7 @@ int main() {
     {
         auto dev = rhi::gl::createDevice();
         testTriangleOffscreen(*dev);
+        testDepthClearAfterNoDepthWrite(*dev);
         testDynamicOffsetCompute(*dev);
         testHotReload(*dev);
     }

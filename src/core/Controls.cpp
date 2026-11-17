@@ -20,8 +20,8 @@ void FreeControls::update(Camera& camera, const platform::InputState& in, float 
     if (in.isDown(Key::S)) move -= dir;
     if (in.isDown(Key::A)) move -= right;
     if (in.isDown(Key::D)) move += right;
-    if (in.isDown(Key::Space)) move += worldUp_;
-    if (in.isDown(Key::LeftControl)) move -= worldUp_;
+    if (in.isDown(Key::E)) move += worldUp_;
+    if (in.isDown(Key::C)) move -= worldUp_;
     // Diagonal movement must not be faster.
     if (glm::length(move) > 0) move = glm::normalize(move);
 

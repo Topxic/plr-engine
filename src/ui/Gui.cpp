@@ -16,6 +16,7 @@ namespace {
 struct SceneState {
     bool active = false;  // inside begin/endSceneViewport with a visible image
     bool hovered = false; // scene window hovered this frame
+    bool focused = false; // scene window focused this frame (keyboard goes to the app)
     ImVec2 imageMin{0, 0}, imageSize{0, 0};
     ImDrawList* drawList = nullptr;
     bool gizmoHot = false; // a gizmo was hovered or used during the previous frame
@@ -139,11 +140,13 @@ glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture) {
     wasDocked = ImGui::IsWindowDocked();
     scene.active = false;
     scene.hovered = false;
+    scene.focused = false;
     scene.gizmoHot = false;
     if (open) {
         const ImVec2 avail = ImGui::GetContentRegionAvail();
         size = {uint32_t(std::max(avail.x, 0.f)), uint32_t(std::max(avail.y, 0.f))};
         scene.hovered = ImGui::IsWindowHovered();
+        scene.focused = ImGui::IsWindowFocused();
 #ifdef __EMSCRIPTEN__
         const ImVec2 uv0(0, 0), uv1(1, 1); // WebGPU textures are top-down
 #else
@@ -162,6 +165,10 @@ void endSceneViewport() {
     // The scene is interactive: let the app see mouse input while the cursor is over it, unless
     // a gizmo owns the mouse (otherwise the camera would orbit while dragging a handle).
     if (scene.active && scene.hovered && !scene.gizmoHot) ImGui::SetNextFrameWantCaptureMouse(false);
+    // Same for the keyboard while the scene has focus: ImGui claims the keyboard whenever any of
+    // its windows is focused, which would otherwise swallow app keys (F2, WASD) in the scene.
+    if (scene.active && scene.focused && !ImGui::GetIO().WantTextInput)
+        ImGui::SetNextFrameWantCaptureKeyboard(false);
     scene.active = false;
     scene.drawList = nullptr;
     ImGui::End();

@@ -305,6 +305,9 @@ struct GLRenderPass final : RenderPass {
         }
         if (desc.depthLoadOp == LoadOp::Clear) {
             glClearDepth(desc.clearDepth);
+            // glClear honours the write mask, which a depthWrite = false pipeline may have left
+            // off; WebGPU clears regardless of pipeline state, so match that.
+            glDepthMask(GL_TRUE);
             clear |= GL_DEPTH_BUFFER_BIT;
         }
         if (clear) glClear(clear);

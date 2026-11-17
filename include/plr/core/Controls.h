@@ -29,7 +29,7 @@ protected:
     platform::MouseButton lookButton_ = platform::MouseButton::Right;
 };
 
-/// Fly camera: WASD + Space/Ctrl, mouse look, scroll changes speed (units per second).
+/// Fly camera: WASD + E/C (up/down), mouse look, scroll changes speed (units per second).
 class FreeControls : public Controls {
 public:
     FreeControls(float lookAroundSpeed, float movementSpeed, glm::vec3 worldUp = {0, 0, 1})
