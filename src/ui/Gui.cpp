@@ -31,6 +31,69 @@ void dockspace() {
 
 glm::uvec2 initialViewportSize() { return {1024, 576}; }
 
+// ---- Flow -------------------------------------------------------------------------------------
+
+Flow::Flow() { right_ = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x; }
+
+void Flow::next(float width) {
+    if (first_) {
+        first_ = false;
+        return;
+    }
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    if (ImGui::GetItemRectMax().x + spacing + width <= right_) ImGui::SameLine();
+}
+
+static float labelWidth(const char* label) { return ImGui::CalcTextSize(label, nullptr, true).x; }
+
+float Flow::buttonWidth(const char* label) {
+    return labelWidth(label) + ImGui::GetStyle().FramePadding.x * 2;
+}
+
+float Flow::smallButtonWidth(const char* label) { return buttonWidth(label); }
+
+float Flow::checkboxWidth(const char* label) {
+    const float text = labelWidth(label);
+    return ImGui::GetFrameHeight() + (text > 0 ? ImGui::GetStyle().ItemInnerSpacing.x + text : 0);
+}
+
+float Flow::textWidth(const char* text) { return ImGui::CalcTextSize(text).x; }
+
+float Flow::labeledWidth(float itemWidth, const char* label) {
+    const float text = labelWidth(label);
+    return itemWidth + (text > 0 ? ImGui::GetStyle().ItemInnerSpacing.x + text : 0);
+}
+
+bool Flow::button(const char* label) {
+    next(buttonWidth(label));
+    return ImGui::Button(label);
+}
+
+bool Flow::smallButton(const char* label) {
+    next(smallButtonWidth(label));
+    return ImGui::SmallButton(label);
+}
+
+bool Flow::checkbox(const char* label, bool* value) {
+    next(checkboxWidth(label));
+    return ImGui::Checkbox(label, value);
+}
+
+bool Flow::radioButton(const char* label, bool active) {
+    next(checkboxWidth(label));
+    return ImGui::RadioButton(label, active);
+}
+
+void Flow::text(const char* text) {
+    next(textWidth(text));
+    ImGui::TextUnformatted(text);
+}
+
+void Flow::textDisabled(const char* text) {
+    next(textWidth(text));
+    ImGui::TextDisabled("%s", text);
+}
+
 namespace {
 
 template <typename T, typename Fn> bool edit(core::PropertySystem& ps, const Property& p, Fn&& fn) {

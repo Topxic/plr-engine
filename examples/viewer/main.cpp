@@ -191,14 +191,13 @@ private:
         }
         ui::placeNextWindow({10, 200}, {310, 170});
         if (ImGui::Begin("Gizmo")) {
+            ui::Flow ops; // wraps when the panel is narrow
             auto opButton = [&](const char* label, ui::GizmoOp op) {
-                if (ImGui::RadioButton(label, gizmoOp_ == op)) gizmoOp_ = op;
+                if (ops.radioButton(label, gizmoOp_ == op)) gizmoOp_ = op;
             };
             opButton("Translate (1)", ui::GizmoOp::Translate);
-            ImGui::SameLine();
             opButton("Rotate (2)", ui::GizmoOp::Rotate);
             opButton("Scale (3)", ui::GizmoOp::Scale);
-            ImGui::SameLine();
             opButton("Universal", ui::GizmoOp::Universal);
             bool local = gizmoSpace_ == ui::GizmoSpace::Local;
             if (ImGui::Checkbox("Local space", &local))

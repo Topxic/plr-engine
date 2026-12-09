@@ -23,3 +23,10 @@ add_executable(plr_core_tests core_tests.cpp)
 target_link_libraries(plr_core_tests PRIVATE plr::plr)
 target_compile_definitions(plr_core_tests PRIVATE PLR_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 add_test(NAME plr_core_tests COMMAND plr_core_tests)
+
+# plr::ui layout helpers, headless (ImGui context without a window or renderer).
+if(NOT EMSCRIPTEN)
+    add_executable(plr_ui_tests ui_tests.cpp)
+    target_link_libraries(plr_ui_tests PRIVATE plr::plr)
+    add_test(NAME plr_ui_tests COMMAND plr_ui_tests)
+endif()

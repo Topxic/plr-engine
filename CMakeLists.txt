@@ -63,6 +63,7 @@ if(PLR_BUILD_OPENGL AND NOT EMSCRIPTEN)
         ${IMGUI_BINDINGS_DIR}/imgui_impl_glfw.cpp
         ${IMGUI_BINDINGS_DIR}/imgui_impl_opengl3.cpp
         src/ui/Gui.cpp
+        src/ui/FileDialog.cpp
         src/shader/ShaderCompiler.cpp
         src/rhi/opengl/GLDevice.cpp
         src/platform/glfw/GlfwPlatform.cpp)
@@ -83,6 +84,7 @@ if(EMSCRIPTEN)
         ${IMGUI_BINDINGS_DIR}/imgui_impl_glfw.cpp
         ${IMGUI_BINDINGS_DIR}/imgui_impl_wgpu.cpp
         src/ui/Gui.cpp
+        src/ui/FileDialog.cpp
         src/rhi/webgpu/WebGPUDevice.cpp
         src/platform/web/WebPlatform.cpp)
     target_include_directories(plr PRIVATE ${IMGUI_BINDINGS_DIR})

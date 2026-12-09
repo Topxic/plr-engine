@@ -45,6 +45,44 @@ bool gizmo(const glm::mat4& view, const glm::mat4& projection, glm::mat4& model,
 /// mouse input from the app in that case, so camera controls do not react.
 bool gizmoCapturingMouse();
 
+/// Row layout that wraps: items go left to right and continue on the next line when the next
+/// one would cross the right edge of the window (or table column), instead of being placed
+/// outside the visible area. Use one Flow per group of items that may share lines:
+///
+///     ui::Flow row;
+///     if (row.button("Play")) ...
+///     row.checkbox("labels", &showLabels);
+///     row.next(ui::Flow::labeledWidth(120, "speed"));   // any other widget: announce its width
+///     ImGui::SetNextItemWidth(120);
+///     ImGui::SliderFloat("speed", &speed, 0, 8);
+///
+/// The first item starts at the current cursor. An item wider than the line gets a line of its own.
+class Flow {
+public:
+    Flow();
+    /// Positions the cursor for an item `width` pixels wide: same line if it fits, else a new one.
+    void next(float width);
+
+    bool button(const char* label);
+    bool smallButton(const char* label);
+    bool checkbox(const char* label, bool* value);
+    bool radioButton(const char* label, bool active);
+    void text(const char* text);
+    void textDisabled(const char* text);
+
+    /// Widths of common widgets with the current style; labels may contain "##id".
+    static float buttonWidth(const char* label);
+    static float smallButtonWidth(const char* label);
+    static float checkboxWidth(const char* label); // also radio buttons
+    static float textWidth(const char* text);
+    /// A framed widget of `itemWidth` (slider, combo, input) followed by its label.
+    static float labeledWidth(float itemWidth, const char* label);
+
+private:
+    float right_ = 0;
+    bool first_ = true;
+};
+
 /// Size the scene window would like next frame, without drawing; use before creating the
 /// first render target.
 glm::uvec2 initialViewportSize();

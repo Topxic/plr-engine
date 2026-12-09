@@ -19,6 +19,9 @@
 namespace plr::platform {
 
 int run(const AppConfig& config, std::unique_ptr<App> app) {
+    glfwSetErrorCallback([](int code, const char* desc) {
+        std::fprintf(stderr, "GLFW error %d: %s\n", code, desc);
+    });
     if (!glfwInit()) return 1;
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
