@@ -1,4 +1,4 @@
-# plr-engine
+# Portable-lightweight-rendering-engine
 
 Cross-platform graphics engine with a backend-agnostic, WebGPU-shaped rendering API (RHI).
 Planned backends: OpenGL 4.3+ (desktop) and WebGPU (web via Emscripten). See
