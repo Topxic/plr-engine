@@ -22,7 +22,8 @@ the browser (Emscripten + emdawnwebgpu). The design and its history are in
 - Examples: `triangle` (desktop), `viewer` and `first-app` (desktop and web)
 
 New to the engine? [docs/first-app.md](docs/first-app.md) builds a small compute + render app step
-by step.
+by step. For an API reference of the public headers, run `doxygen` in the repository root and
+open `build/docs/html/index.html`.
 
 Not done yet: build-time shader embedding for desktop release builds.
 
