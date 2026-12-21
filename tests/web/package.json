@@ -1,0 +1,12 @@
+{
+  "name": "plr-webgpu-tests",
+  "private": true,
+  "type": "module",
+  "description": "Runs the WebGPU backend tests (build them with the web-tests preset first)",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

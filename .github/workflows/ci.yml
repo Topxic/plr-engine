@@ -1,6 +1,7 @@
 # Builds and tests the engine on every push and pull request.
 #   desktop: OpenGL build, all ctest suites; GL tests run on Mesa llvmpipe under Xvfb and must not skip
-#   web:     Emscripten + WebGPU build of the viewer example (needs the desktop plr-shaderc and Naga)
+#   web:     Emscripten + WebGPU build of the examples (needs the desktop plr-shaderc and Naga), then
+#            the WebGPU backend tests in headless Chromium (tests/web)
 name: ci
 
 on:
@@ -128,3 +129,15 @@ jobs:
         with:
           name: viewer-web
           path: build/web-release/examples/viewer.*
+
+      # WebGPU backend tests: a wasm page in headless Chromium on SwiftShader's WebGPU adapter.
+      - run: cmake --preset web-tests && cmake --build --preset web-tests -j
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: WebGPU tests
+        working-directory: tests/web
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+          npm test

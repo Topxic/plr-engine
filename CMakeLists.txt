@@ -124,11 +124,15 @@ if(PLR_BUILD_EXAMPLES AND (EMSCRIPTEN OR PLR_BUILD_OPENGL))
     add_subdirectory(examples)
 endif()
 
-if((PLR_BUILD_TESTS OR PLR_BUILD_TESTING_SUPPORT) AND NOT EMSCRIPTEN)
+if(PLR_BUILD_TESTS OR PLR_BUILD_TESTING_SUPPORT)
     add_subdirectory(testing)
 endif()
 
-if(PLR_BUILD_TESTS)
+if(PLR_BUILD_TESTS AND EMSCRIPTEN)
+    # The web build's tests are one wasm page for the WebGPU backend, run in a browser
+    # (tests/web/run.mjs); the native test binaries need a desktop build.
+    add_subdirectory(tests/web)
+elseif(PLR_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
