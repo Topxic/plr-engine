@@ -72,6 +72,13 @@
       "output": {
         "outputOnFailure": true
       }
+    },
+    {
+      "name": "desktop-release",
+      "configurePreset": "desktop-release",
+      "output": {
+        "outputOnFailure": true
+      }
     }
   ]
 }

@@ -1,0 +1,130 @@
+# Builds and tests the engine on every push and pull request.
+#   desktop: OpenGL build, all ctest suites; GL tests run on Mesa llvmpipe under Xvfb and must not skip
+#   web:     Emscripten + WebGPU build of the viewer example (needs the desktop plr-shaderc and Naga)
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CONAN_VERSION: "2.32.0"
+  NAGA_VERSION: "29.0.4"
+  EMSDK_VERSION: "6.0.13"
+
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System packages (X11/GL headers for Conan's xorg/opengl, Xvfb + Mesa for GL tests)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb mesa-utils libgl-dev libgl1-mesa-dev \
+            libx11-dev libx11-xcb-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libxkbcommon-dev libxext-dev libxfixes-dev libxrender-dev libxcb1-dev uuid-dev
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Conan
+        run: |
+          pip install "conan==${CONAN_VERSION}"
+          conan profile detect
+          # xorg/system and opengl/system install their apt packages themselves
+          printf 'tools.system.package_manager:mode=install\ntools.system.package_manager:sudo=True\n' \
+            >> "$(conan config home)/global.conf"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.conan2/p
+          key: conan-desktop-${{ runner.os }}-${{ hashFiles('conan.lock', 'conanfile.py') }}
+
+      - name: Naga
+        uses: actions/cache@v4
+        id: naga-cache
+        with:
+          path: ~/.cargo/bin/naga
+          key: naga-${{ runner.os }}-${{ env.NAGA_VERSION }}
+      - if: steps.naga-cache.outputs.cache-hit != 'true'
+        run: cargo install naga-cli --version "=${NAGA_VERSION}" --locked
+
+      - run: ./conan-install.sh Release
+      - run: cmake --preset desktop-release -DPLR_NAGA=$HOME/.cargo/bin/naga
+      - run: cmake --build --preset desktop-release -j
+
+      - name: Test
+        env:
+          PLR_REQUIRE_GL: "1"          # a missing GL context fails instead of skipping
+          LIBGL_ALWAYS_SOFTWARE: "1"   # Mesa llvmpipe (GL 4.5)
+        run: xvfb-run -a -s "-screen 0 1280x720x24" ctest --preset desktop-release
+
+      - name: Upload golden-image diffs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-out
+          path: build/desktop-release/tests/golden-out/
+          if-no-files-found: ignore
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl-dev libgl1-mesa-dev libx11-dev \
+            libx11-xcb-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxkbcommon-dev \
+            libxext-dev libxfixes-dev libxrender-dev libxcb1-dev uuid-dev
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Conan
+        run: |
+          pip install "conan==${CONAN_VERSION}"
+          conan profile detect
+          printf 'tools.system.package_manager:mode=install\ntools.system.package_manager:sudo=True\n' \
+            >> "$(conan config home)/global.conf"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.conan2/p
+          key: conan-web-${{ runner.os }}-${{ hashFiles('conan.lock', 'conanfile.py', 'profiles/emscripten') }}
+
+      - name: Naga
+        uses: actions/cache@v4
+        id: naga-cache
+        with:
+          path: ~/.cargo/bin/naga
+          key: naga-${{ runner.os }}-${{ env.NAGA_VERSION }}
+      - if: steps.naga-cache.outputs.cache-hit != 'true'
+        run: cargo install naga-cli --version "=${NAGA_VERSION}" --locked
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+          actions-cache-folder: emsdk-cache
+
+      # plr-shaderc comes from the desktop build; tests and examples are not needed for that.
+      - run: ./conan-install.sh Release
+      - run: |
+          cmake --preset desktop-release -DPLR_BUILD_TESTS=OFF -DPLR_BUILD_EXAMPLES=OFF
+          cmake --build --preset desktop-release --target plr-shaderc -j
+      - run: ./conan-install-web.sh
+      - run: cmake --preset web-release
+      - run: cmake --build --preset web-release -j
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viewer-web
+          path: build/web-release/examples/viewer.*
