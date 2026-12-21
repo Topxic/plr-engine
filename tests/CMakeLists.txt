@@ -39,3 +39,12 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(plr_ui_tests PRIVATE plr::plr)
     add_test(NAME plr_ui_tests COMMAND plr_ui_tests)
 endif()
+
+# Every shader in the engine compiles for both backends (GLSL 430 and, with Naga, WGSL).
+if(COMMAND plr_add_shader_check)
+    plr_add_shader_check(tests SRC ${CMAKE_CURRENT_SOURCE_DIR}/shaders FILES test.vert test.frag fill.comp)
+    plr_add_shader_check(triangle SRC ${PROJECT_SOURCE_DIR}/examples/triangle FILES triangle.vert triangle.frag)
+    plr_add_shader_check(viewer SRC ${PROJECT_SOURCE_DIR}/examples/viewer
+        INCLUDES ${PROJECT_SOURCE_DIR}/examples/viewer
+        FILES viewer.vert viewer.frag axes.frag grid.vert grid.frag)
+endif()

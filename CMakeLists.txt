@@ -117,6 +117,7 @@ if(PLR_BUILD_OPENGL AND NOT EMSCRIPTEN)
     target_link_libraries(plr-shaderc PRIVATE plr::plr
         glslang::glslang glslang::SPIRV glslang::glslang-default-resource-limits)
     set_target_properties(plr-shaderc PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools/shaderc)
+    include(PlrShaderCheck) # plr_add_shader_check(), also used by projects that embed the engine
 endif()
 
 # Later phases: src/rhi/webgpu, src/platform/web
