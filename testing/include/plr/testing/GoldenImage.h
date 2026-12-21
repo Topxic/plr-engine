@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace plr::testing {
 
@@ -36,6 +37,16 @@ GoldenResult compareGolden(const std::filesystem::path& goldenDir, const std::fi
 /// Writes an RGBA8 image as PNG. Returns false on failure.
 bool writePng(const std::filesystem::path& path, std::span<const std::byte> rgba, uint32_t width,
               uint32_t height);
+
+/// An RGBA8 image, rows top to bottom.
+struct Image {
+    uint32_t width = 0, height = 0;
+    std::vector<std::byte> rgba;
+};
+
+/// Reads a binary PAM file with 4 channels and MAXVAL 255, as platform frame capture writes it
+/// (PLR_CAPTURE_OUT). Returns false and fills `error` otherwise.
+bool readPam(const std::filesystem::path& path, Image& image, std::string& error);
 
 /// Flips rows in place, for readbacks that come bottom-up (OpenGL).
 void flipRows(std::span<std::byte> rgba, uint32_t width, uint32_t height);

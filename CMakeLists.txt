@@ -127,6 +127,7 @@ endif()
 
 if(PLR_BUILD_TESTS OR PLR_BUILD_TESTING_SUPPORT)
     add_subdirectory(testing)
+    include(PlrRenderTest) # plr_add_render_test(), also used by projects that embed the engine
 endif()
 
 if(PLR_BUILD_TESTS AND EMSCRIPTEN)

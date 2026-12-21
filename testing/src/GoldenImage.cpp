@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <vector>
 
 // Private copies of stb: a test binary may also link its own stb implementation.
@@ -36,6 +38,43 @@ void flipRows(std::span<std::byte> rgba, uint32_t width, uint32_t height) {
         std::memcpy(a, b, row);
         std::memcpy(b, tmp.data(), row);
     }
+}
+
+bool readPam(const fs::path& path, Image& image, std::string& error) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) {
+        error = "cannot open " + path.string();
+        return false;
+    }
+    std::string line, magic;
+    std::getline(f, magic);
+    if (magic != "P7") {
+        error = path.string() + " is not a PAM (P7) file";
+        return false;
+    }
+    uint32_t w = 0, h = 0, depth = 0, maxval = 0;
+    while (std::getline(f, line) && line != "ENDHDR") {
+        std::istringstream in(line);
+        std::string key;
+        in >> key;
+        if (key == "WIDTH") in >> w;
+        else if (key == "HEIGHT") in >> h;
+        else if (key == "DEPTH") in >> depth;
+        else if (key == "MAXVAL") in >> maxval;
+    }
+    if (depth != 4 || maxval != 255 || w == 0 || h == 0) {
+        error = path.string() + ": expected a 4-channel, 8-bit PAM";
+        return false;
+    }
+    image.width = w;
+    image.height = h;
+    image.rgba.resize(size_t(w) * h * 4);
+    f.read(reinterpret_cast<char*>(image.rgba.data()), static_cast<std::streamsize>(image.rgba.size()));
+    if (!f) {
+        error = path.string() + ": truncated pixel data";
+        return false;
+    }
+    return true;
 }
 
 static bool updateRequested() {
