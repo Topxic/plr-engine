@@ -36,8 +36,11 @@ public:
     void onUpdate(float, const platform::InputState&) override {
         if (done_) return;
         ++frames_;
+        if (startMs_ == 0) startMs_ = emscripten_get_now();
         const bool finished = trianglePixels_ && computeValues_;
-        if (!finished && frames_ < 300) return; // readbacks arrive within a few frames
+        // Readbacks usually arrive within a few frames; a slow software adapter gets 30 s.
+        if (!finished && emscripten_get_now() - startMs_ < 30000.0) return;
+        std::printf("readbacks %s after %d frames\n", finished ? "completed" : "timed out", frames_);
 
         if (!trianglePixels_) fail("triangle readback never completed");
         else {
@@ -156,6 +159,7 @@ private:
 
     Device* dev_ = nullptr;
     int frames_ = 0;
+    double startMs_ = 0;
     bool done_ = false;
     std::vector<std::string> failures_;
     std::unique_ptr<shader::ReloadableShader> vs_, fs_, cs_;

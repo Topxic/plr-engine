@@ -563,9 +563,14 @@ public:
         uint32_t rowBytes = 0, paddedRowBytes = 0, rows = 0;
     };
 
-    static void onMapped(WGPUMapAsyncStatus status, WGPUStringView, void* ud1, void*) {
+    static void onMapped(WGPUMapAsyncStatus status, WGPUStringView message, void* ud1, void*) {
         std::unique_ptr<BufferReadback> r(static_cast<BufferReadback*>(ud1));
-        if (status == WGPUMapAsyncStatus_Success) {
+        if (status != WGPUMapAsyncStatus_Success) {
+            // The callback is not called; say why instead of dropping the readback silently.
+            std::fprintf(stderr, "[plr:webgpu] readback of %llu bytes failed (status %d): %.*s\n",
+                         static_cast<unsigned long long>(r->size), int(status), int(message.length),
+                         message.data ? message.data : "");
+        } else {
             const auto* mapped = static_cast<const std::byte*>(
                 wgpuBufferGetConstMappedRange(r->staging, 0, r->size));
             if (r->rows == 0) {
