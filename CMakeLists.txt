@@ -9,6 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(PLR_BUILD_TESTS "Build unit tests" ON)
 option(PLR_BUILD_EXAMPLES "Build examples" ON)
 option(PLR_BUILD_OPENGL "Build the OpenGL backend and GLFW platform (desktop only)" ON)
+option(PLR_BUILD_TESTING_SUPPORT "Build plr::testing (golden-image helpers for render tests)" ${PLR_BUILD_TESTS})
 
 if(EMSCRIPTEN)
     set(PLR_PLATFORM web)
@@ -26,6 +27,7 @@ add_library(plr
     src/shader/ReloadablePipeline.cpp
     src/rhi/Types.cpp
     src/platform/Input.cpp
+    src/platform/Capture.cpp
     src/core/Camera.cpp
     src/core/Controls.cpp
     src/core/PropertySystem.cpp)
@@ -116,15 +118,23 @@ if(PLR_BUILD_OPENGL AND NOT EMSCRIPTEN)
     target_link_libraries(plr-shaderc PRIVATE plr::plr
         glslang::glslang glslang::SPIRV glslang::glslang-default-resource-limits)
     set_target_properties(plr-shaderc PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools/shaderc)
+    include(PlrShaderCheck) # plr_add_shader_check(), also used by projects that embed the engine
 endif()
-
-# Later phases: src/rhi/webgpu, src/platform/web
 
 if(PLR_BUILD_EXAMPLES AND (EMSCRIPTEN OR PLR_BUILD_OPENGL))
     add_subdirectory(examples)
 endif()
 
-if(PLR_BUILD_TESTS)
+if(PLR_BUILD_TESTS OR PLR_BUILD_TESTING_SUPPORT)
+    add_subdirectory(testing)
+    include(PlrRenderTest) # plr_add_render_test(), also used by projects that embed the engine
+endif()
+
+if(PLR_BUILD_TESTS AND EMSCRIPTEN)
+    # The web build's tests are one wasm page for the WebGPU backend, run in a browser
+    # (tests/web/run.mjs); the native test binaries need a desktop build.
+    add_subdirectory(tests/web)
+elseif(PLR_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()

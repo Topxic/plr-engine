@@ -22,9 +22,13 @@ struct SceneState {
     bool gizmoHot = false; // a gizmo was hovered or used during the previous frame
 };
 SceneState scene;
+const rhi::Texture* lastScene = nullptr; // for frame capture
 } // namespace
 
+const rhi::Texture* lastSceneTexture() { return lastScene; }
+
 void dockspace() {
+    lastScene = nullptr; // new frame: set again by this frame's scene viewport
     ImGuizmo::BeginFrame();
     ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
 }
@@ -175,6 +179,7 @@ bool propertyPanel(const char* title, core::PropertySystem& properties, glm::vec
 
 glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture) {
     glm::uvec2 size(0);
+    lastScene = &texture;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     // The content is sized from the available region, so without an initial size the window
     // would collapse to nothing and never grow.

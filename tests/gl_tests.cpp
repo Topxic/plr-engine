@@ -1,6 +1,12 @@
 // Headless-ish OpenGL backend tests: hidden window, offscreen rendering, readback.
+// main() creates the GL context and the device; without a GL 4.3 context the binary exits with 77,
+// which ctest reports as skipped (unless PLR_REQUIRE_GL is set).
+#define DOCTEST_CONFIG_IMPLEMENT
+#include <doctest/doctest.h>
+
 #include "GLDevice.h"
 #include "plr/shader/ReloadableShader.h"
+#include "plr/testing/GoldenImage.h"
 
 #include "fill.comp.spv.h"
 #include "test.frag.spv.h"
@@ -14,25 +20,23 @@
 #include <filesystem>
 #include <fstream>
 #include <thread>
+#include <vector>
+#include <cstdlib>
 #include <cstring>
+#include <string>
 
 using namespace plr;
 using namespace plr::rhi;
 
-static int failures = 0;
-#define CHECK(c)                                                                                   \
-    do {                                                                                           \
-        if (!(c)) {                                                                                \
-            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c);                               \
-            ++failures;                                                                            \
-        }                                                                                          \
-    } while (0)
+/// The device every test case uses; created in main() once a context exists.
+static Device* g_device = nullptr;
 
 template <size_t N> static std::vector<uint32_t> spirv(const uint32_t (&a)[N]) {
     return {a, a + N};
 }
 
-static void testTriangleOffscreen(Device& dev) {
+TEST_CASE("offscreen triangle renders and reads back") {
+    Device& dev = *g_device;
     const float vertices[] = {-1, -1, 1, 0, 0, 3, -1, 1, 0, 0, -1, 3, 1, 0, 0}; // covers the target
     auto vb = dev.createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
     dev.writeBuffer(*vb, 0, std::as_bytes(std::span(vertices)));
@@ -67,18 +71,66 @@ static void testTriangleOffscreen(Device& dev) {
         called = true;
         CHECK(px.size() == 8 * 8 * 4);
         // red triangle covers everything: first and last pixel are (255,0,0,255)
-        CHECK(px.size() == 256 && uint8_t(px[0]) == 255 && uint8_t(px[1]) == 0 &&
-              uint8_t(px[3]) == 255);
-        CHECK(px.size() == 256 && uint8_t(px[252]) == 255 && uint8_t(px[253]) == 0);
+        CHECK((px.size() == 256 && uint8_t(px[0]) == 255 && uint8_t(px[1]) == 0 &&
+              uint8_t(px[3]) == 255));
+        CHECK((px.size() == 256 && uint8_t(px[252]) == 255 && uint8_t(px[253]) == 0));
     });
     CHECK(!called); // readback must be asynchronous
     dev.poll();
     CHECK(called);
 }
 
+// Golden image: a vertex-coloured triangle that leaves the clear colour visible, so rasterisation,
+// colour interpolation and orientation are all covered (the triangle above fills the target).
+TEST_CASE("vertex-coloured triangle matches its golden image") {
+    Device& dev = *g_device;
+    const float vertices[] = {-0.8f, -0.8f, 1, 0, 0,   // bottom left, red
+                              0.8f,  -0.8f, 0, 1, 0,   // bottom right, green
+                              -0.2f, 0.8f,  0, 0, 1};  // top, left of centre, blue
+    auto vb = dev.createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
+    dev.writeBuffer(*vb, 0, std::as_bytes(std::span(vertices)));
+    auto vs = dev.createShaderModule({ShaderStage::Vertex, "main", spirv(k_test_vert)});
+    auto fs = dev.createShaderModule({ShaderStage::Fragment, "main", spirv(k_test_frag)});
+    RenderPipelineDesc pd;
+    pd.vertex = vs.get();
+    pd.fragment = fs.get();
+    pd.vertexBuffers = {{5 * sizeof(float),
+                         false,
+                         {{0, Format::RG32Float, 0}, {1, Format::RGB32Float, 8}}}};
+    pd.colorFormats = {Format::RGBA8Unorm};
+    auto pipeline = dev.createRenderPipeline(pd);
+
+    constexpr uint32_t size = 64;
+    TextureDesc td;
+    td.width = td.height = size;
+    td.usage = TextureUsage::RenderTarget | TextureUsage::CopySrc;
+    auto target = dev.createTexture(td);
+
+    auto enc = dev.createCommandEncoder();
+    RenderPassDesc rp;
+    rp.colorAttachments = {{target.get(), LoadOp::Clear, {0.1f, 0.1f, 0.12f, 1}}};
+    auto pass = enc->beginRenderPass(rp);
+    pass->setPipeline(*pipeline);
+    pass->setVertexBuffer(0, *vb);
+    pass->draw(3);
+    pass->end();
+    dev.submit(*enc);
+
+    std::vector<std::byte> pixels;
+    dev.readTextureAsync(*target, [&](std::span<const std::byte> px) { pixels.assign(px.begin(), px.end()); });
+    dev.poll();
+    // GL reads back bottom row first; store references top row first, as they are viewed.
+    plr::testing::flipRows(pixels, size, size);
+    const auto r = plr::testing::compareGolden(PLR_GOLDEN_DIR, PLR_GOLDEN_OUT, "gl_triangle", pixels,
+                                               size, size, {.channelTolerance = 2, .maxMismatchFraction = 0.002});
+    INFO(r.message);
+    CHECK(r.ok);
+}
+
 // A pipeline with depthWrite = false must not stop the next pass from clearing depth
 // (glClear honours glDepthMask; WebGPU clears regardless of pipeline state).
-static void testDepthClearAfterNoDepthWrite(Device& dev) {
+TEST_CASE("depth clears after a pass without depth writes") {
+    Device& dev = *g_device;
     const float vertices[] = {-1, -1, 1, 0, 0, 3, -1, 1, 0, 0, -1, 3, 1, 0, 0}; // covers the target
     auto vb = dev.createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
     dev.writeBuffer(*vb, 0, std::as_bytes(std::span(vertices)));
@@ -126,14 +178,15 @@ static void testDepthClearAfterNoDepthWrite(Device& dev) {
     bool called = false;
     dev.readTextureAsync(*target, [&](std::span<const std::byte> px) {
         called = true;
-        CHECK(px.size() == 256 && uint8_t(px[0]) == 255 && uint8_t(px[2]) == 0);
+        CHECK((px.size() == 256 && uint8_t(px[0]) == 255 && uint8_t(px[2]) == 0));
     });
     dev.poll();
     CHECK(called);
 }
 
 // Two dispatches in one pass with different dynamic offsets into one uniform buffer.
-static void testDynamicOffsetCompute(Device& dev) {
+TEST_CASE("compute with dynamic uniform offsets") {
+    Device& dev = *g_device;
     const uint64_t slot = alignUp(sizeof(uint32_t), dev.limits().minUniformBufferOffsetAlignment);
     auto out = dev.createBuffer({2 * 64 * 4, BufferUsage::Storage | BufferUsage::CopySrc});
     auto params = dev.createBuffer({2 * slot, BufferUsage::Uniform | BufferUsage::CopyDst});
@@ -169,7 +222,7 @@ static void testDynamicOffsetCompute(Device& dev) {
         called = true;
         const auto* u = reinterpret_cast<const uint32_t*>(b.data());
         // both dispatches write the same 64 elements; the second one wins
-        CHECK(u[0] == 5000 && u[63] == 5063);
+        CHECK((u[0] == 5000 && u[63] == 5063));
     });
     dev.poll();
     CHECK(called);
@@ -180,7 +233,8 @@ static void writeFile(const std::filesystem::path& p, const std::string& t) {
 }
 
 // A broken edit keeps the previous module; fixing the file brings the new one in.
-static void testHotReload(Device& dev) {
+TEST_CASE("ReloadableShader keeps the old module on a broken edit") {
+    Device& dev = *g_device;
     const auto dir = std::filesystem::temp_directory_path() / "plr_reload_test";
     std::filesystem::create_directories(dir);
     const auto path = dir / "r.frag";
@@ -203,27 +257,34 @@ void main() { o = vec4(COLOR); }
     CHECK(rs.needsReload());
     auto* before = &rs.module();
     CHECK(!rs.reload());
-    CHECK(rs.version() == 1 && &rs.module() == before);
+    CHECK((rs.version() == 1 && &rs.module() == before));
     CHECK(rs.lastError().find("r.frag") != std::string::npos); // error mapped to the file
 
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     writeFile(path, withColor("0.5"));
     CHECK(rs.needsReload());
-    CHECK(rs.reload() && rs.version() == 2 && rs.lastError().empty());
+    CHECK((rs.reload() && rs.version() == 2 && rs.lastError().empty()));
     std::filesystem::remove_all(dir);
 }
 
-int main() {
-    if (!glfwInit()) return 77;
+int main(int argc, char** argv) {
+    // CI sets PLR_REQUIRE_GL=1 (and runs under Xvfb with Mesa llvmpipe), so a missing context
+    // fails the run instead of silently skipping every GL test.
+    const char* require = std::getenv("PLR_REQUIRE_GL");
+    const int noContext = require && *require && std::string(require) != "0" ? 1 : 77;
+    if (!glfwInit()) {
+        std::printf("glfwInit failed (no display?)%s\n", noContext == 77 ? ", skipping" : "");
+        return noContext;
+    }
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     GLFWwindow* w = glfwCreateWindow(64, 64, "plr gl tests", nullptr, nullptr);
     if (!w) {
-        std::printf("no OpenGL 4.3 context available, skipping\n");
+        std::printf("no OpenGL 4.3 context available%s\n", noContext == 77 ? ", skipping" : "");
         glfwTerminate();
-        return 77;
+        return noContext;
     }
     glfwMakeContextCurrent(w);
     glewExperimental = GL_TRUE;
@@ -231,17 +292,19 @@ int main() {
     glGetError(); // glewInit leaves a spurious GL_INVALID_ENUM on core profiles
     std::printf("GL %s | %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
 
+    int result = 0;
     {
         auto dev = rhi::gl::createDevice();
-        testTriangleOffscreen(*dev);
-        testDepthClearAfterNoDepthWrite(*dev);
-        testDynamicOffsetCompute(*dev);
-        testHotReload(*dev);
+        g_device = dev.get();
+        doctest::Context context(argc, argv);
+        result = context.run();
+        g_device = nullptr;
     }
-    CHECK(rhi::gl::errorCount() == 0);
+    // Checked outside the test cases: errors can be raised while the device is destroyed.
+    const uint32_t glErrors = rhi::gl::errorCount();
+    if (glErrors != 0) std::printf("FAIL: %u OpenGL error(s) reported during the tests\n", glErrors);
 
     glfwDestroyWindow(w);
     glfwTerminate();
-    std::printf(failures ? "%d failure(s)\n" : "all GL tests passed\n", failures);
-    return failures ? 1 : 0;
+    return result != 0 ? result : (glErrors != 0 ? 1 : 0);
 }

@@ -9,12 +9,14 @@
 
 namespace plr::rhi {
 
+/// `usage` must name every way the buffer will be used (WebGPU validates it).
 struct BufferDesc {
     uint64_t size = 0;
     BufferUsage usage = BufferUsage::None;
     std::string label;
 };
 
+/// GPU memory for vertices, indices, uniforms or storage. Upload with Device::writeBuffer.
 class Buffer {
 public:
     virtual ~Buffer() = default;
@@ -22,6 +24,7 @@ public:
     virtual BufferUsage usage() const = 0;
 };
 
+/// A 2D or 3D texture. `depth` is the number of slices for D3 and ignored for D2.
 struct TextureDesc {
     TextureDimension dimension = TextureDimension::D2;
     uint32_t width = 1, height = 1, depth = 1;
@@ -31,6 +34,7 @@ struct TextureDesc {
     std::string label;
 };
 
+/// Sampled, used as a storage image, or rendered into, according to TextureDesc::usage.
 class Texture {
 public:
     virtual ~Texture() = default;
@@ -48,6 +52,7 @@ struct SamplerDesc {
     AddressMode addressW = AddressMode::ClampToEdge;
 };
 
+/// Filtering and addressing for sampled textures; bound separately from the texture.
 class Sampler {
 public:
     virtual ~Sampler() = default;

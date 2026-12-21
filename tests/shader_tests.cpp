@@ -1,3 +1,6 @@
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
 #include "plr/shader/Reflection.h"
 #include "plr/shader/ShaderCompiler.h"
 
@@ -9,20 +12,12 @@
 using namespace plr;
 namespace fs = std::filesystem;
 
-static int failures = 0;
-#define CHECK(c)                                                                                   \
-    do {                                                                                           \
-        if (!(c)) {                                                                                \
-            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c);                               \
-            ++failures;                                                                            \
-        }                                                                                          \
-    } while (0)
-
 static void write(const fs::path& p, const std::string& text) {
     std::ofstream(p) << text;
 }
 
-int main() {
+// One case: later steps reuse the files and SPIR-V of earlier ones.
+TEST_CASE("GLSL compile, include, cross-compile, reflection and file watching") {
     const fs::path dir = fs::temp_directory_path() / "plr_shader_tests";
     fs::create_directories(dir / "common");
 
@@ -41,8 +36,8 @@ void main() { outColor = vec4(params.a, params.b.x, float(params.c), 1.0); }
 )");
 
     auto ok = shader::compileGlslFile(dir / "ok.frag", {dir});
-    if (!ok.ok) std::printf("%s\n", ok.log.c_str());
-    CHECK(ok.ok && !ok.spirv.empty());
+    INFO(ok.log);
+    CHECK((ok.ok && !ok.spirv.empty()));
     CHECK(ok.dependencies.size() >= 2); // main file + include
 
     // diamond include: params.glsl reached through two headers must only be pasted once
@@ -57,7 +52,7 @@ layout(location = 0) out vec4 outColor;
 void main() { outColor = vec4(params.a, params.b.x, float(params.c), 1.0); }
 )");
     auto diamond = shader::compileGlslFile(dir / "diamond.frag", {dir});
-    if (!diamond.ok) std::printf("%s\n", diamond.log.c_str());
+    INFO(diamond.log);
     CHECK(diamond.ok);
 
     // GLSL 430 output with set 1 / binding 1 flattened to 17
@@ -68,12 +63,12 @@ void main() { outColor = vec4(params.a, params.b.x, float(params.c), 1.0); }
 
     // reflection offsets follow std140
     std::vector<shader::BlockInfo> blocks;
-    CHECK(shader::reflectBlocks(ok.spirv, blocks, err) && blocks.size() == 1);
+    CHECK((shader::reflectBlocks(ok.spirv, blocks, err) && blocks.size() == 1));
     if (blocks.size() == 1) {
         const auto& b = blocks[0];
-        CHECK(b.set == 1 && b.binding == 1 && b.isUniform);
+        CHECK((b.set == 1 && b.binding == 1 && b.isUniform));
         CHECK(b.members.size() == 3);
-        CHECK(b.members[0].offset == 0 && b.members[1].offset == 16 && b.members[2].offset == 28);
+        CHECK((b.members[0].offset == 0 && b.members[1].offset == 16 && b.members[2].offset == 28));
         CHECK(b.size == 32);
     }
 
@@ -81,10 +76,10 @@ void main() { outColor = vec4(params.a, params.b.x, float(params.c), 1.0); }
     {
         std::vector<shader::BlockInfo> back;
         std::string jerr;
-        CHECK(shader::blocksFromJson(shader::blocksToJson(blocks), back, jerr) && back.size() == 1);
+        CHECK((shader::blocksFromJson(shader::blocksToJson(blocks), back, jerr) && back.size() == 1));
         if (back.size() == 1 && blocks.size() == 1) {
-            CHECK(back[0].set == 1 && back[0].binding == 1 && back[0].size == blocks[0].size);
-            CHECK(back[0].members.size() == 3 && back[0].members[1].offset == 16);
+            CHECK((back[0].set == 1 && back[0].binding == 1 && back[0].size == blocks[0].size));
+            CHECK((back[0].members.size() == 3 && back[0].members[1].offset == 16));
             CHECK(back[0].alignedSize() == 32);
         }
         std::vector<shader::BlockInfo> none;
@@ -121,6 +116,4 @@ void main() { o = vec4(loose); }
     CHECK(!watcher.pollChanged());
 
     fs::remove_all(dir);
-    std::printf(failures ? "%d failure(s)\n" : "all shader tests passed\n", failures);
-    return failures ? 1 : 0;
 }

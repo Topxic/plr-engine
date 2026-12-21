@@ -26,6 +26,7 @@ public:
     /// Radians. Refuses rotations that would flip the camera over the up vector.
     void rotate(float yaw, float pitch, float roll);
 
+    /// World to view space (glm::lookAt of eye, center, up).
     glm::mat4 viewMatrix() const;
 
 protected:
@@ -36,6 +37,8 @@ protected:
 class PerspectiveCamera : public Camera {
 public:
     using Camera::Camera;
+    /// Perspective projection with fovDegrees() vertically. Depth range follows the backend:
+    /// -1..1 on OpenGL, 0..1 on WebGPU (GLM_FORCE_DEPTH_ZERO_TO_ONE in web builds).
     glm::mat4 projectionMatrix(float aspectRatio) const;
 };
 

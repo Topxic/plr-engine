@@ -6,3 +6,5 @@ compile_commands.json
 conan.lock.bak
 .vsconan/
 imgui.ini
+tests/web/node_modules/
+tests/web/package-lock.json

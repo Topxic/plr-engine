@@ -1,0 +1,20 @@
+# API reference for the public headers: run `doxygen` in the repository root, then open
+# build/docs/html/index.html. Not published; the headers' /// comments are the source.
+PROJECT_NAME           = plr-engine
+PROJECT_BRIEF          = "Portable lightweight rendering engine: OpenGL and WebGPU behind one RHI"
+OUTPUT_DIRECTORY       = build/docs
+INPUT                  = include testing/include docs/first-app.md README.md
+FILE_PATTERNS          = *.h *.md
+RECURSIVE              = YES
+USE_MDFILE_AS_MAINPAGE = README.md
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = YES
+JAVADOC_AUTOBRIEF      = YES
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+HTML_OUTPUT            = html
+SOURCE_BROWSER         = NO
+HAVE_DOT               = NO      # no Graphviz needed

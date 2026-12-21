@@ -45,6 +45,15 @@
         "PLR_BUILD_EXAMPLES": "ON"
       },
       "toolchainFile": "${sourceDir}/build/conan-web/build/Release/generators/conan_toolchain.cmake"
+    },
+    {
+      "name": "web-tests",
+      "inherits": "web-release",
+      "description": "WebGPU backend tests (tests/web); run with npm test in tests/web",
+      "cacheVariables": {
+        "PLR_BUILD_TESTS": "ON",
+        "PLR_BUILD_EXAMPLES": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -63,12 +72,23 @@
     {
       "name": "web-release",
       "configurePreset": "web-release"
+    },
+    {
+      "name": "web-tests",
+      "configurePreset": "web-tests"
     }
   ],
   "testPresets": [
     {
       "name": "desktop-debug",
       "configurePreset": "desktop-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "desktop-release",
+      "configurePreset": "desktop-release",
       "output": {
         "outputOnFailure": true
       }

@@ -7,6 +7,7 @@
 
 namespace plr::rhi {
 
+/// Records compute dispatches. Obtained from CommandEncoder::beginComputePass; call end().
 class ComputePass {
 public:
     virtual ~ComputePass() = default;
@@ -15,6 +16,7 @@ public:
     /// GL maps this to glBindBufferRange; the red-black solver uses it for per-dispatch params.
     virtual void setBindGroup(uint32_t group, BindGroup& bg,
                               std::span<const uint32_t> dynamicOffsets = {}) = 0;
+    /// Number of workgroups per axis (not invocations): ceil(size / local_size).
     virtual void dispatch(uint32_t x, uint32_t y = 1, uint32_t z = 1) = 0;
     virtual void end() = 0;
 };
@@ -32,6 +34,7 @@ struct RenderPassDesc {
     float clearDepth = 1.0f;
 };
 
+/// Records draws into the attachments of a RenderPassDesc. Call end() before submitting.
 class RenderPass {
 public:
     virtual ~RenderPass() = default;

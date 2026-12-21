@@ -1,0 +1,31 @@
+# Web shell
+
+`shell.html` is the page Emscripten wraps around every web build of the engine (`--shell-file`),
+for the examples here and for the showcases. Other pages embed those builds, most notably the
+portfolio site, which loads each demo's page in a same-origin `<iframe>`. This file is the contract
+such a page can rely on. The current version is **1**, stated in the page as
+`<meta name="plr-shell" content="1">` so an embedding site can check it.
+
+## Contract, version 1
+
+| Part | Guarantee |
+| --- | --- |
+| Marker | `<meta name="plr-shell" content="1">` in `<head>`. Survives Emscripten's HTML minifier. |
+| Entry script | The generated `<app>.js` is loaded by the page (`{{{ SCRIPT }}}`), next to `<app>.wasm` and `<app>.data`, all with relative URLs, so the files can be moved together to any folder. |
+| `#canvas` | One `<canvas id="canvas">` that fills the page (100% x 100%) and is the render target. `AppConfig::canvasSelector` defaults to `#canvas`. The context menu is suppressed (right drag orbits). |
+| `#status` | One `<div id="status">` overlay. It shows "Loading…" and download progress, is hidden once the runtime is initialised, and shows an error text if a script error occurs. |
+| No WebGPU | When `navigator.gpu` is missing, the module is not started and `#status` explains that WebGPU is required. The embedding page may check for WebGPU itself first. |
+| Size and input | The app follows the canvas size; keyboard input goes to the canvas when it has focus. Nothing is read from the URL, cookies or storage. |
+| Isolation | The generated script is not modularised and defines many globals, so each app needs its own page (or iframe). It requests only its own files. Removing the iframe frees the wasm module and its GPU resources. |
+
+## Changing the contract
+
+Any change an embedding page could notice (renaming or removing `#canvas`/`#status`, changing what
+the status texts mean, needing a URL parameter) is a new version:
+
+1. Bump `content` of the `plr-shell` meta tag and add a "Contract, version N" section here.
+2. Rebuild the showcases and update the portfolio site's `scripts/check-demos.mjs`
+   (`SUPPORTED_SHELL`) in the same round, or the site's CI rejects the new bundles.
+
+Styling, wording of the texts and anything else invisible to the embedding page do not need a
+new version.

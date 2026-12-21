@@ -1,41 +1,125 @@
 # Portable-lightweight-rendering-engine
 
 Cross-platform graphics engine with a backend-agnostic, WebGPU-shaped rendering API (RHI).
-Planned backends: OpenGL 4.3+ (desktop) and WebGPU (web via Emscripten). See
-[implementation-plan.md](implementation-plan.md).
+The same application code builds for two backends: OpenGL 4.3+ on the desktop (GLFW) and WebGPU in
+the browser (Emscripten + emdawnwebgpu). The design and its history are in
+[.agent/plans/implementation-plan.md](.agent/plans/implementation-plan.md).
 
-## Status
+## Features
 
-Phase 0/1 scaffold:
+- RHI (`include/plr/rhi`): device, buffers, textures, samplers, bind groups, render and compute
+  pipelines, command encoders, async readback, WebGPU-baseline limits
+- Backends: OpenGL (`src/rhi/opengl`, GL error checking in debug builds) and WebGPU
+  (`src/rhi/webgpu`)
+- Platforms: GLFW (`src/platform/glfw`) and web (`src/platform/web`) behind one `App` interface;
+  engine-owned input enum and state
+- Shaders (`plr/shader`): GLSL 450 with `#include` to SPIR-V, file-mapped errors, block reflection.
+  Desktop compiles at runtime with hot reload (`ReloadableShader`, `ReloadableComputePipeline`,
+  `ReloadableRenderPipeline`); web compiles at build time with `plr-shaderc` and Naga to WGSL
+- Core: perspective/orthographic camera, free-fly and orbit controls, `PropertySystem` (JSON
+  presets, std140 shader-block output validated against reflection)
+- UI (`plr/ui`): ImGui docking, property panels, dockable scene viewport, ImGuizmo gizmos, file dialog
+- Examples: `triangle` (desktop), `viewer` and `first-app` (desktop and web)
 
-- [x] CMake + presets, Conan recipe, clang-format
-- [x] RHI public headers (`include/plr/rhi`): device, resources, pipelines, bind groups, command encoders, limits
-- [x] Platform `App` interface and engine-owned input enum/state
-- [x] OpenGL backend (`src/rhi/opengl`), GLFW platform (`src/platform/glfw`), triangle example
-- [x] GL error checking (debug), async texture/buffer readback, offscreen render + dynamic-offset compute tests
-- [x] Shader compiler (`plr/shader`): GLSL 450 → SPIR-V with `#include`, file-mapped errors, SPIR-V → GLSL 430, block reflection, file watcher
-- [ ] Shader build-time embedding, WGSL output, pipeline rebuild on `ReloadableShader::version()` change in the apps
-- [x] Camera, free/orbital controls, PropertySystem (JSON presets, shader-block output), `ReloadableShader`
-- [x] ImGui (docking): `plr/ui` property panel, dockable scene viewport, `viewer` example (orbit camera, hot-reloaded shaders)
-- [x] `ReloadableComputePipeline` / `ReloadableRenderPipeline`, combined texture+sampler bindings, cull mode, Y-up capable orbit controls
-- [x] WebGPU backend (`src/rhi/webgpu`, emdawnwebgpu) and web platform (`src/platform/web`, emscripten GLFW port); `viewer` runs in the browser
-- [x] Build-time shader path for the web: `plr-shaderc` (GLSL → SPIR-V + reflection JSON) and Naga (SPIR-V → WGSL)
+New to the engine? [docs/first-app.md](docs/first-app.md) builds a small compute + render app step
+by step. For an API reference of the public headers, run `doxygen` in the repository root and
+open `build/docs/html/index.html`.
+
+Not done yet: build-time shader embedding for desktop release builds.
 
 ## Build
 
-Dependencies come from Conan (CMake 4 needs the policy override for some older recipes):
+Dependencies come from Conan, pinned in `conan.lock`. `conan-install.sh` installs them for the
+desktop presets (it sets the CMake 4 policy override some older recipes need):
 
 ```
-CMAKE_POLICY_VERSION_MINIMUM=3.5 conan install . -of build/conan -s build_type=Debug -s compiler.cppstd=20 --build=missing
-cmake -S . -B build/desktop-debug -DCMAKE_TOOLCHAIN_FILE=build/conan/build/Debug/generators/conan_toolchain.cmake -DCMAKE_BUILD_TYPE=Debug
-cmake --build build/desktop-debug
-ctest --test-dir build/desktop-debug
+./conan-install.sh Debug                    # or Release, or no argument for both
+cmake --preset desktop-debug
+cmake --build --preset desktop-debug
+ctest --preset desktop-debug
 build/desktop-debug/examples/triangle
 ```
+
+On Linux, Conan's `opengl/system` and `xorg/system` packages expect the distribution's GL and X11
+development packages (`libgl-dev`, `libx11-dev`, ...). Let Conan install them with
+`-c tools.system.package_manager:mode=install`, or see the CI workflow for the apt list.
 
 `glm` and `nlohmann_json` are required for every configuration; `-DPLR_BUILD_OPENGL=OFF` skips GLFW, GLEW, glslang and SPIRV-Cross.
 
 Web presets (`web-debug`, `web-release`) require `EMSDK` to point at a pinned emsdk install.
+
+### Updating dependencies
+
+Versions and recipe revisions are pinned in `conan.lock`, which both install scripts use. After
+changing a requirement in `conanfile.py`, regenerate it for both targets:
+
+```
+conan lock create . -s compiler.cppstd=20 -s build_type=Release --lockfile-out=conan.lock
+conan lock create . -pr:h profiles/emscripten -pr:b default --lockfile=conan.lock --lockfile-out=conan.lock
+```
+
+## Testing
+
+`ctest --preset desktop-release` (or `desktop-debug`) runs:
+
+| Test | What it covers | Needs |
+| --- | --- | --- |
+| `plr_tests`, `plr_core_tests` | RHI helpers, input, `PropertySystem`, camera and controls | nothing |
+| `plr_shader_tests` | GLSL compile, includes, GLSL 430 output, reflection, file watching | glslang, SPIRV-Cross |
+| `plr_ui_tests` | `plr::ui` layout and file dialog on a headless ImGui context | nothing |
+| `plr_gl_tests` | OpenGL backend: offscreen render, readback, compute, hot reload, golden images | an OpenGL 4.3 context |
+| `shader:<group>/<file>` | Each engine shader through GLSL 430 and, with Naga, WGSL | `plr-shaderc`; Naga optional |
+
+The tests use [doctest](https://github.com/doctest/doctest); pass doctest options through the
+binary, e.g. `build/desktop-release/tests/plr_core_tests -tc="*orbital*"`. Run one group with
+`ctest --preset desktop-release -L shader` or `-R plr_gl`.
+
+**Without a display**, `plr_gl_tests` exits 77 and ctest reports it as skipped. To run it headless
+on Mesa's software renderer, as CI does:
+
+```
+PLR_REQUIRE_GL=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset desktop-release
+```
+
+`PLR_REQUIRE_GL=1` turns the skip into a failure, so a broken setup cannot pass silently.
+
+**Golden images.** Render tests compare their readback with PNGs in `tests/golden/` using
+`plr::testing::compareGolden` (`testing/include/plr/testing/GoldenImage.h`). On a mismatch the test
+writes `<name>.actual.png` and `<name>.diff.png` to `build/<preset>/tests/golden-out/` (CI uploads
+them as the `golden-out` artifact). After an intended visual change, regenerate the references and
+commit them:
+
+```
+PLR_UPDATE_GOLDEN=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a build/desktop-release/tests/plr_gl_tests
+```
+
+References are rendered with Mesa llvmpipe; a hardware driver may differ by more than the
+tolerance, so compare against llvmpipe when in doubt.
+
+**Whole-app render tests.** The desktop platform can capture a frame deterministically:
+`PLR_FIXED_DT=<s>` fixes the frame time, and `PLR_CAPTURE_FRAME=<n>` with `PLR_CAPTURE_OUT=<file.pam>`
+writes frame n (the scene viewport's texture, or the window) and exits
+(`include/plr/platform/Capture.h`). `plr_add_render_test(<name> APP <target> FRAME <n> GOLDEN_DIR <dir>)`
+(`cmake/PlrRenderTest.cmake`) wraps this in a ctest that compares the frame with `<dir>/<name>.png`;
+the engine uses it for `viewer` and `first-app` (`ctest -L render`). The same
+`PLR_UPDATE_GOLDEN=1` rule applies, and the tests need the same Xvfb setup as the GL tests.
+
+**Shader checks.** `plr_add_shader_check(<name> SRC <dir> [INCLUDES <dirs>] FILES <files>)`
+(`cmake/PlrShaderCheck.cmake`) adds one test per shader. Naga is found through `-DPLR_NAGA`,
+`NAGA_HOME` or `PATH`; without it only the GLSL 430 half runs.
+
+**WebGPU tests** (`tests/web`) run in a browser: the `web-tests` preset builds one wasm page that
+renders the golden triangle (compared with the OpenGL reference) and runs a compute pass with
+dynamic offsets. `run.mjs` serves it and runs it in headless Chromium on SwiftShader's WebGPU
+adapter, so no GPU or display is needed:
+
+```
+cmake --preset web-tests && cmake --build --preset web-tests     # after the web build setup below
+cd tests/web && npm install && npx playwright install chromium && npm test
+```
+
+**CI** (`.github/workflows/ci.yml`) runs the desktop build and all native tests on every push and
+pull request, plus the web build of the examples and the WebGPU tests.
 
 ## Web build
 

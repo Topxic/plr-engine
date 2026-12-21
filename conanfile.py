@@ -10,9 +10,9 @@ class PlrEngine(ConanFile):
     generators = "CMakeDeps"
 
     def requirements(self):
-        # Exact versions are pinned via conan.lock (conan lock create .).
+        # Exact versions and recipe revisions are pinned in conan.lock; see "Updating dependencies"
+        # in the README to change them.
         self.requires("glm/1.0.1")
-        self.requires("spdlog/1.14.1")
         self.requires("nlohmann_json/3.11.3")
         self.requires("imgui/1.92.7-docking")
         if self.settings.os != "Emscripten":
@@ -20,6 +20,14 @@ class PlrEngine(ConanFile):
             self.requires("glew/2.2.0")
             self.requires("glslang/1.4.350.0")
             self.requires("spirv-cross/1.4.350.0")
+
+    def build_requirements(self):
+        self.test_requires("doctest/2.4.12")
+        self.test_requires("stb/cci.20240531")  # plr::testing reads and writes PNGs
+        if self.settings.os != "Emscripten":
+            # glslangValidator compiles the examples' and tests' shaders at build time
+            # (cmake/PlrShaders.cmake); as a tool requirement it lands on CMAKE_PROGRAM_PATH.
+            self.tool_requires("glslang/<host_version>")
 
     def layout(self):
         cmake_layout(self)

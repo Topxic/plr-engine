@@ -87,4 +87,8 @@ private:
 /// first render target.
 glm::uvec2 initialViewportSize();
 
+/// The texture shown by the last begin/sceneViewport call this frame, or null. Used by the
+/// platform's frame capture (PLR_CAPTURE_FRAME, see platform/Capture.h); apps need not call it.
+const rhi::Texture* lastSceneTexture();
+
 } // namespace plr::ui

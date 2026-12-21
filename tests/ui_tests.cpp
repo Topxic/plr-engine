@@ -1,23 +1,16 @@
 // Headless tests for plr::ui layout helpers (no window, no renderer).
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
 #include "plr/ui/FileDialog.h"
 #include "plr/ui/Gui.h"
 
 #include <imgui.h>
 
 #include <cmath>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <vector>
-
-static int failures = 0;
-#define CHECK(c)                                                                                   \
-    do {                                                                                           \
-        if (!(c)) {                                                                                \
-            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c);                               \
-            ++failures;                                                                            \
-        }                                                                                          \
-    } while (0)
 
 struct Item {
     ImVec2 min, max;
@@ -41,15 +34,21 @@ static std::vector<Item> layout(float width, const std::vector<const char*>& lab
     return out;
 }
 
-int main() {
-    ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize = {1280, 720};
-    io.DeltaTime = 1.0f / 60.0f;
-    io.IniFilename = nullptr;
-    io.Fonts->AddFontDefault();
-    io.Fonts->Build();
+/// An ImGui context with a display size and a font, but no window or renderer.
+struct HeadlessImGui {
+    HeadlessImGui() {
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.DisplaySize = {1280, 720};
+        io.DeltaTime = 1.0f / 60.0f;
+        io.IniFilename = nullptr;
+        io.Fonts->AddFontDefault();
+        io.Fonts->Build();
+    }
+    ~HeadlessImGui() { ImGui::DestroyContext(); }
+};
 
+TEST_CASE_FIXTURE(HeadlessImGui, "Flow wraps buttons to the window width") {
     const std::vector<const char*> labels = {"Play", "Pause", "Step", "Restart", "Reset layout", "Export JSON"};
     float right = 0;
     layout(900, labels, right); // first frame: window gets its size
@@ -71,7 +70,9 @@ int main() {
     CHECK(narrow[0].min.y == narrow[1].min.y);
     // Width helpers agree with what ImGui draws.
     CHECK(std::abs((wide[0].max.x - wide[0].min.x) - plr::ui::Flow::buttonWidth("Play")) < 0.5f);
+}
 
+TEST_CASE_FIXTURE(HeadlessImGui, "file dialog lists, filters and draws headless") {
     // File dialog helpers on a scratch folder.
     namespace fs = std::filesystem;
     const fs::path tmp = fs::temp_directory_path() / "plr_ui_tests_dialog";
@@ -84,8 +85,8 @@ int main() {
     CHECK(err.empty());
     CHECK(list.size() == 3); // sub/, A.JSON, b.json
     if (list.size() == 3) {
-        CHECK(list[0].directory && list[0].name == "sub"); // folders first
-        CHECK(list[1].name == "A.JSON" && list[2].name == "b.json"); // case-insensitive order and filter
+        CHECK((list[0].directory && list[0].name == "sub")); // folders first
+        CHECK((list[1].name == "A.JSON" && list[2].name == "b.json")); // case-insensitive order and filter
     }
     CHECK(plr::ui::listDirectory(tmp, {}, true).size() == 6);
     plr::ui::listDirectory(tmp / "missing", {}, false, &err);
@@ -99,7 +100,7 @@ int main() {
     dlg.setFilter({".json"});
     dlg.setPlaces({{"tmp", tmp}});
     dlg.open(plr::ui::FileDialog::Mode::Save, tmp / "does" / "not" / "exist", "new");
-    CHECK(dlg.directory() == fs::absolute(tmp).lexically_normal() && dlg.isOpen());
+    CHECK((dlg.directory() == fs::absolute(tmp).lexically_normal() && dlg.isOpen()));
     for (int frame = 0; frame < 2; ++frame) {
         ImGui::NewFrame();
         CHECK(!dlg.draw("Save scene")); // nothing confirmed without input
@@ -107,8 +108,4 @@ int main() {
     }
     CHECK(dlg.isOpen());
     fs::remove_all(tmp);
-
-    ImGui::DestroyContext();
-    std::printf(failures ? "%d FAILED\n" : "all ui tests passed\n", failures);
-    return failures ? 1 : 0;
 }
