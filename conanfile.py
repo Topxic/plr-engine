@@ -12,7 +12,6 @@ class PlrEngine(ConanFile):
     def requirements(self):
         # Exact versions are pinned via conan.lock (conan lock create .).
         self.requires("glm/1.0.1")
-        self.requires("spdlog/1.14.1")
         self.requires("nlohmann_json/3.11.3")
         self.requires("imgui/1.92.7-docking")
         if self.settings.os != "Emscripten":
