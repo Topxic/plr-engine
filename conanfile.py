@@ -23,6 +23,7 @@ class PlrEngine(ConanFile):
 
     def build_requirements(self):
         self.test_requires("doctest/2.4.12")
+        self.test_requires("stb/cci.20240531")  # plr::testing reads and writes PNGs
         if self.settings.os != "Emscripten":
             # glslangValidator compiles the examples' and tests' shaders at build time
             # (cmake/PlrShaders.cmake); as a tool requirement it lands on CMAKE_PROGRAM_PATH.

@@ -4,6 +4,7 @@
         "xorg-proto/2022.2#0088fff0ee788a2fa8f22a9704ea941a%1721048570.217",
         "xorg-macros/1.19.3#c3465b331ce1d044ee771dc5e4529b79%1676900904.25",
         "xorg/system#87ea3cbfa907ff490f4ece2f5fa3dbb9%1781197504.821",
+        "stb/cci.20240531#ede183dce303916dab0c1b835df3926a%1720366012.336",
         "spirv-tools/1.4.350.0#384f5bf27956589df6aa9ed3dd0f82c4%1789397837.057",
         "spirv-headers/1.4.350.0#e00d02f9314156c0d0afa8cecc7e43c7%1778774681.399",
         "spirv-cross/1.4.350.0#904299c8c5fd6cbe677e09fb9ce8ff5f%1778774679.723",

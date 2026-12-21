@@ -9,6 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(PLR_BUILD_TESTS "Build unit tests" ON)
 option(PLR_BUILD_EXAMPLES "Build examples" ON)
 option(PLR_BUILD_OPENGL "Build the OpenGL backend and GLFW platform (desktop only)" ON)
+option(PLR_BUILD_TESTING_SUPPORT "Build plr::testing (golden-image helpers for render tests)" ${PLR_BUILD_TESTS})
 
 if(EMSCRIPTEN)
     set(PLR_PLATFORM web)
@@ -122,6 +123,10 @@ endif()
 
 if(PLR_BUILD_EXAMPLES AND (EMSCRIPTEN OR PLR_BUILD_OPENGL))
     add_subdirectory(examples)
+endif()
+
+if((PLR_BUILD_TESTS OR PLR_BUILD_TESTING_SUPPORT) AND NOT EMSCRIPTEN)
+    add_subdirectory(testing)
 endif()
 
 if(PLR_BUILD_TESTS)
