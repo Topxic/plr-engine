@@ -20,6 +20,12 @@ class PlrEngine(ConanFile):
             self.requires("glslang/1.4.350.0")
             self.requires("spirv-cross/1.4.350.0")
 
+    def build_requirements(self):
+        if self.settings.os != "Emscripten":
+            # glslangValidator compiles the examples' and tests' shaders at build time
+            # (cmake/PlrShaders.cmake); as a tool requirement it lands on CMAKE_PROGRAM_PATH.
+            self.tool_requires("glslang/<host_version>")
+
     def layout(self):
         cmake_layout(self)
 
