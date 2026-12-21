@@ -1,25 +1,27 @@
 # Portable-lightweight-rendering-engine
 
 Cross-platform graphics engine with a backend-agnostic, WebGPU-shaped rendering API (RHI).
-Planned backends: OpenGL 4.3+ (desktop) and WebGPU (web via Emscripten). See
-[implementation-plan.md](implementation-plan.md).
+The same application code builds for two backends: OpenGL 4.3+ on the desktop (GLFW) and WebGPU in
+the browser (Emscripten + emdawnwebgpu). The design and its history are in
+[.agent/plans/implementation-plan.md](.agent/plans/implementation-plan.md).
 
-## Status
+## Features
 
-Phase 0/1 scaffold:
+- RHI (`include/plr/rhi`): device, buffers, textures, samplers, bind groups, render and compute
+  pipelines, command encoders, async readback, WebGPU-baseline limits
+- Backends: OpenGL (`src/rhi/opengl`, GL error checking in debug builds) and WebGPU
+  (`src/rhi/webgpu`)
+- Platforms: GLFW (`src/platform/glfw`) and web (`src/platform/web`) behind one `App` interface;
+  engine-owned input enum and state
+- Shaders (`plr/shader`): GLSL 450 with `#include` to SPIR-V, file-mapped errors, block reflection.
+  Desktop compiles at runtime with hot reload (`ReloadableShader`, `ReloadableComputePipeline`,
+  `ReloadableRenderPipeline`); web compiles at build time with `plr-shaderc` and Naga to WGSL
+- Core: perspective/orthographic camera, free-fly and orbit controls, `PropertySystem` (JSON
+  presets, std140 shader-block output validated against reflection)
+- UI (`plr/ui`): ImGui docking, property panels, dockable scene viewport, ImGuizmo gizmos, file dialog
+- Examples: `triangle` (desktop) and `viewer` (desktop and web)
 
-- [x] CMake + presets, Conan recipe, clang-format
-- [x] RHI public headers (`include/plr/rhi`): device, resources, pipelines, bind groups, command encoders, limits
-- [x] Platform `App` interface and engine-owned input enum/state
-- [x] OpenGL backend (`src/rhi/opengl`), GLFW platform (`src/platform/glfw`), triangle example
-- [x] GL error checking (debug), async texture/buffer readback, offscreen render + dynamic-offset compute tests
-- [x] Shader compiler (`plr/shader`): GLSL 450 → SPIR-V with `#include`, file-mapped errors, SPIR-V → GLSL 430, block reflection, file watcher
-- [ ] Shader build-time embedding, WGSL output, pipeline rebuild on `ReloadableShader::version()` change in the apps
-- [x] Camera, free/orbital controls, PropertySystem (JSON presets, shader-block output), `ReloadableShader`
-- [x] ImGui (docking): `plr/ui` property panel, dockable scene viewport, `viewer` example (orbit camera, hot-reloaded shaders)
-- [x] `ReloadableComputePipeline` / `ReloadableRenderPipeline`, combined texture+sampler bindings, cull mode, Y-up capable orbit controls
-- [x] WebGPU backend (`src/rhi/webgpu`, emdawnwebgpu) and web platform (`src/platform/web`, emscripten GLFW port); `viewer` runs in the browser
-- [x] Build-time shader path for the web: `plr-shaderc` (GLSL → SPIR-V + reflection JSON) and Naga (SPIR-V → WGSL)
+Not done yet: build-time shader embedding for desktop release builds.
 
 ## Build
 
