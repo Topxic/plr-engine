@@ -1,6 +1,6 @@
 // Headless-ish OpenGL backend tests: hidden window, offscreen rendering, readback.
 // main() creates the GL context and the device; without a GL 4.3 context the binary exits with 77,
-// which ctest reports as skipped.
+// which ctest reports as skipped (unless PLR_REQUIRE_GL is set).
 #define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest/doctest.h>
 
@@ -19,7 +19,9 @@
 #include <filesystem>
 #include <fstream>
 #include <thread>
+#include <cstdlib>
 #include <cstring>
+#include <string>
 
 using namespace plr;
 using namespace plr::rhi;
@@ -217,16 +219,23 @@ void main() { o = vec4(COLOR); }
 }
 
 int main(int argc, char** argv) {
-    if (!glfwInit()) return 77;
+    // CI sets PLR_REQUIRE_GL=1 (and runs under Xvfb with Mesa llvmpipe), so a missing context
+    // fails the run instead of silently skipping every GL test.
+    const char* require = std::getenv("PLR_REQUIRE_GL");
+    const int noContext = require && *require && std::string(require) != "0" ? 1 : 77;
+    if (!glfwInit()) {
+        std::printf("glfwInit failed (no display?)%s\n", noContext == 77 ? ", skipping" : "");
+        return noContext;
+    }
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     GLFWwindow* w = glfwCreateWindow(64, 64, "plr gl tests", nullptr, nullptr);
     if (!w) {
-        std::printf("no OpenGL 4.3 context available, skipping\n");
+        std::printf("no OpenGL 4.3 context available%s\n", noContext == 77 ? ", skipping" : "");
         glfwTerminate();
-        return 77;
+        return noContext;
     }
     glfwMakeContextCurrent(w);
     glewExperimental = GL_TRUE;
