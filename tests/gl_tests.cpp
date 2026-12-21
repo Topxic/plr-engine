@@ -1,4 +1,9 @@
 // Headless-ish OpenGL backend tests: hidden window, offscreen rendering, readback.
+// main() creates the GL context and the device; without a GL 4.3 context the binary exits with 77,
+// which ctest reports as skipped.
+#define DOCTEST_CONFIG_IMPLEMENT
+#include <doctest/doctest.h>
+
 #include "GLDevice.h"
 #include "plr/shader/ReloadableShader.h"
 
@@ -19,20 +24,15 @@
 using namespace plr;
 using namespace plr::rhi;
 
-static int failures = 0;
-#define CHECK(c)                                                                                   \
-    do {                                                                                           \
-        if (!(c)) {                                                                                \
-            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c);                               \
-            ++failures;                                                                            \
-        }                                                                                          \
-    } while (0)
+/// The device every test case uses; created in main() once a context exists.
+static Device* g_device = nullptr;
 
 template <size_t N> static std::vector<uint32_t> spirv(const uint32_t (&a)[N]) {
     return {a, a + N};
 }
 
-static void testTriangleOffscreen(Device& dev) {
+TEST_CASE("offscreen triangle renders and reads back") {
+    Device& dev = *g_device;
     const float vertices[] = {-1, -1, 1, 0, 0, 3, -1, 1, 0, 0, -1, 3, 1, 0, 0}; // covers the target
     auto vb = dev.createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
     dev.writeBuffer(*vb, 0, std::as_bytes(std::span(vertices)));
@@ -67,9 +67,9 @@ static void testTriangleOffscreen(Device& dev) {
         called = true;
         CHECK(px.size() == 8 * 8 * 4);
         // red triangle covers everything: first and last pixel are (255,0,0,255)
-        CHECK(px.size() == 256 && uint8_t(px[0]) == 255 && uint8_t(px[1]) == 0 &&
-              uint8_t(px[3]) == 255);
-        CHECK(px.size() == 256 && uint8_t(px[252]) == 255 && uint8_t(px[253]) == 0);
+        CHECK((px.size() == 256 && uint8_t(px[0]) == 255 && uint8_t(px[1]) == 0 &&
+              uint8_t(px[3]) == 255));
+        CHECK((px.size() == 256 && uint8_t(px[252]) == 255 && uint8_t(px[253]) == 0));
     });
     CHECK(!called); // readback must be asynchronous
     dev.poll();
@@ -78,7 +78,8 @@ static void testTriangleOffscreen(Device& dev) {
 
 // A pipeline with depthWrite = false must not stop the next pass from clearing depth
 // (glClear honours glDepthMask; WebGPU clears regardless of pipeline state).
-static void testDepthClearAfterNoDepthWrite(Device& dev) {
+TEST_CASE("depth clears after a pass without depth writes") {
+    Device& dev = *g_device;
     const float vertices[] = {-1, -1, 1, 0, 0, 3, -1, 1, 0, 0, -1, 3, 1, 0, 0}; // covers the target
     auto vb = dev.createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
     dev.writeBuffer(*vb, 0, std::as_bytes(std::span(vertices)));
@@ -126,14 +127,15 @@ static void testDepthClearAfterNoDepthWrite(Device& dev) {
     bool called = false;
     dev.readTextureAsync(*target, [&](std::span<const std::byte> px) {
         called = true;
-        CHECK(px.size() == 256 && uint8_t(px[0]) == 255 && uint8_t(px[2]) == 0);
+        CHECK((px.size() == 256 && uint8_t(px[0]) == 255 && uint8_t(px[2]) == 0));
     });
     dev.poll();
     CHECK(called);
 }
 
 // Two dispatches in one pass with different dynamic offsets into one uniform buffer.
-static void testDynamicOffsetCompute(Device& dev) {
+TEST_CASE("compute with dynamic uniform offsets") {
+    Device& dev = *g_device;
     const uint64_t slot = alignUp(sizeof(uint32_t), dev.limits().minUniformBufferOffsetAlignment);
     auto out = dev.createBuffer({2 * 64 * 4, BufferUsage::Storage | BufferUsage::CopySrc});
     auto params = dev.createBuffer({2 * slot, BufferUsage::Uniform | BufferUsage::CopyDst});
@@ -169,7 +171,7 @@ static void testDynamicOffsetCompute(Device& dev) {
         called = true;
         const auto* u = reinterpret_cast<const uint32_t*>(b.data());
         // both dispatches write the same 64 elements; the second one wins
-        CHECK(u[0] == 5000 && u[63] == 5063);
+        CHECK((u[0] == 5000 && u[63] == 5063));
     });
     dev.poll();
     CHECK(called);
@@ -180,7 +182,8 @@ static void writeFile(const std::filesystem::path& p, const std::string& t) {
 }
 
 // A broken edit keeps the previous module; fixing the file brings the new one in.
-static void testHotReload(Device& dev) {
+TEST_CASE("ReloadableShader keeps the old module on a broken edit") {
+    Device& dev = *g_device;
     const auto dir = std::filesystem::temp_directory_path() / "plr_reload_test";
     std::filesystem::create_directories(dir);
     const auto path = dir / "r.frag";
@@ -203,17 +206,17 @@ void main() { o = vec4(COLOR); }
     CHECK(rs.needsReload());
     auto* before = &rs.module();
     CHECK(!rs.reload());
-    CHECK(rs.version() == 1 && &rs.module() == before);
+    CHECK((rs.version() == 1 && &rs.module() == before));
     CHECK(rs.lastError().find("r.frag") != std::string::npos); // error mapped to the file
 
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     writeFile(path, withColor("0.5"));
     CHECK(rs.needsReload());
-    CHECK(rs.reload() && rs.version() == 2 && rs.lastError().empty());
+    CHECK((rs.reload() && rs.version() == 2 && rs.lastError().empty()));
     std::filesystem::remove_all(dir);
 }
 
-int main() {
+int main(int argc, char** argv) {
     if (!glfwInit()) return 77;
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
@@ -231,17 +234,19 @@ int main() {
     glGetError(); // glewInit leaves a spurious GL_INVALID_ENUM on core profiles
     std::printf("GL %s | %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
 
+    int result = 0;
     {
         auto dev = rhi::gl::createDevice();
-        testTriangleOffscreen(*dev);
-        testDepthClearAfterNoDepthWrite(*dev);
-        testDynamicOffsetCompute(*dev);
-        testHotReload(*dev);
+        g_device = dev.get();
+        doctest::Context context(argc, argv);
+        result = context.run();
+        g_device = nullptr;
     }
-    CHECK(rhi::gl::errorCount() == 0);
+    // Checked outside the test cases: errors can be raised while the device is destroyed.
+    const uint32_t glErrors = rhi::gl::errorCount();
+    if (glErrors != 0) std::printf("FAIL: %u OpenGL error(s) reported during the tests\n", glErrors);
 
     glfwDestroyWindow(w);
     glfwTerminate();
-    std::printf(failures ? "%d failure(s)\n" : "all GL tests passed\n", failures);
-    return failures ? 1 : 0;
+    return result != 0 ? result : (glErrors != 0 ? 1 : 0);
 }

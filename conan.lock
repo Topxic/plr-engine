@@ -15,7 +15,8 @@
         "glslang/1.4.350.0#5d785f84c214ac863ded5467a5d9934c%1789122176.754",
         "glm/1.0.1#c0f71fade2e9abf19fba94615b2243ae%1781764384.671",
         "glfw/3.4#41cc24c744dc4c80571f5dd10dcd9cda%1732635892.515",
-        "glew/2.2.0#f95d83ad421bb2a8e7e486c841f7a2d1%1785405378.317"
+        "glew/2.2.0#f95d83ad421bb2a8e7e486c841f7a2d1%1785405378.317",
+        "doctest/2.4.12#eb9fb352fb2fdfc8abb17ec270945165%1749889324.069"
     ],
     "build_requires": [
         "xorg-macros/1.19.3#c3465b331ce1d044ee771dc5e4529b79%1676900904.25",

@@ -1,3 +1,8 @@
+find_package(doctest REQUIRED)
+# Every test binary links doctest; the ones without a custom main() define
+# DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN themselves.
+link_libraries(doctest::doctest)
+
 add_executable(plr_tests main.cpp)
 target_link_libraries(plr_tests PRIVATE plr::plr)
 add_test(NAME plr_tests COMMAND plr_tests)
