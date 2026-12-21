@@ -19,7 +19,10 @@ the browser (Emscripten + emdawnwebgpu). The design and its history are in
 - Core: perspective/orthographic camera, free-fly and orbit controls, `PropertySystem` (JSON
   presets, std140 shader-block output validated against reflection)
 - UI (`plr/ui`): ImGui docking, property panels, dockable scene viewport, ImGuizmo gizmos, file dialog
-- Examples: `triangle` (desktop) and `viewer` (desktop and web)
+- Examples: `triangle` (desktop), `viewer` and `first-app` (desktop and web)
+
+New to the engine? [docs/first-app.md](docs/first-app.md) builds a small compute + render app step
+by step.
 
 Not done yet: build-time shader embedding for desktop release builds.
 
