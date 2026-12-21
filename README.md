@@ -39,6 +39,16 @@ build/desktop-debug/examples/triangle
 
 Web presets (`web-debug`, `web-release`) require `EMSDK` to point at a pinned emsdk install.
 
+### Updating dependencies
+
+Versions and recipe revisions are pinned in `conan.lock`, which both install scripts use. After
+changing a requirement in `conanfile.py`, regenerate it for both targets:
+
+```
+conan lock create . -s compiler.cppstd=20 -s build_type=Release --lockfile-out=conan.lock
+conan lock create . -pr:h profiles/emscripten -pr:b default --lockfile=conan.lock --lockfile-out=conan.lock
+```
+
 ## Web build
 
 Needs [emsdk](https://github.com/emscripten-core/emsdk) 6.0.13 (pinned), `naga-cli` 29.x and a desktop build (it provides `plr-shaderc`):

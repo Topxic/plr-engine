@@ -10,7 +10,8 @@ class PlrEngine(ConanFile):
     generators = "CMakeDeps"
 
     def requirements(self):
-        # Exact versions are pinned via conan.lock (conan lock create .).
+        # Exact versions and recipe revisions are pinned in conan.lock; see "Updating dependencies"
+        # in the README to change them.
         self.requires("glm/1.0.1")
         self.requires("nlohmann_json/3.11.3")
         self.requires("imgui/1.92.7-docking")
