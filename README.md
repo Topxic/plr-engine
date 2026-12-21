@@ -25,15 +25,20 @@ Not done yet: build-time shader embedding for desktop release builds.
 
 ## Build
 
-Dependencies come from Conan (CMake 4 needs the policy override for some older recipes):
+Dependencies come from Conan, pinned in `conan.lock`. `conan-install.sh` installs them for the
+desktop presets (it sets the CMake 4 policy override some older recipes need):
 
 ```
-CMAKE_POLICY_VERSION_MINIMUM=3.5 conan install . -of build/conan -s build_type=Debug -s compiler.cppstd=20 --build=missing
-cmake -S . -B build/desktop-debug -DCMAKE_TOOLCHAIN_FILE=build/conan/build/Debug/generators/conan_toolchain.cmake -DCMAKE_BUILD_TYPE=Debug
-cmake --build build/desktop-debug
-ctest --test-dir build/desktop-debug
+./conan-install.sh Debug                    # or Release, or no argument for both
+cmake --preset desktop-debug
+cmake --build --preset desktop-debug
+ctest --preset desktop-debug
 build/desktop-debug/examples/triangle
 ```
+
+On Linux, Conan's `opengl/system` and `xorg/system` packages expect the distribution's GL and X11
+development packages (`libgl-dev`, `libx11-dev`, ...). Let Conan install them with
+`-c tools.system.package_manager:mode=install`, or see the CI workflow for the apt list.
 
 `glm` and `nlohmann_json` are required for every configuration; `-DPLR_BUILD_OPENGL=OFF` skips GLFW, GLEW, glslang and SPIRV-Cross.
 
@@ -48,6 +53,51 @@ changing a requirement in `conanfile.py`, regenerate it for both targets:
 conan lock create . -s compiler.cppstd=20 -s build_type=Release --lockfile-out=conan.lock
 conan lock create . -pr:h profiles/emscripten -pr:b default --lockfile=conan.lock --lockfile-out=conan.lock
 ```
+
+## Testing
+
+`ctest --preset desktop-release` (or `desktop-debug`) runs:
+
+| Test | What it covers | Needs |
+| --- | --- | --- |
+| `plr_tests`, `plr_core_tests` | RHI helpers, input, `PropertySystem`, camera and controls | nothing |
+| `plr_shader_tests` | GLSL compile, includes, GLSL 430 output, reflection, file watching | glslang, SPIRV-Cross |
+| `plr_ui_tests` | `plr::ui` layout and file dialog on a headless ImGui context | nothing |
+| `plr_gl_tests` | OpenGL backend: offscreen render, readback, compute, hot reload, golden images | an OpenGL 4.3 context |
+| `shader:<group>/<file>` | Each engine shader through GLSL 430 and, with Naga, WGSL | `plr-shaderc`; Naga optional |
+
+The tests use [doctest](https://github.com/doctest/doctest); pass doctest options through the
+binary, e.g. `build/desktop-release/tests/plr_core_tests -tc="*orbital*"`. Run one group with
+`ctest --preset desktop-release -L shader` or `-R plr_gl`.
+
+**Without a display**, `plr_gl_tests` exits 77 and ctest reports it as skipped. To run it headless
+on Mesa's software renderer, as CI does:
+
+```
+PLR_REQUIRE_GL=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest --preset desktop-release
+```
+
+`PLR_REQUIRE_GL=1` turns the skip into a failure, so a broken setup cannot pass silently.
+
+**Golden images.** Render tests compare their readback with PNGs in `tests/golden/` using
+`plr::testing::compareGolden` (`testing/include/plr/testing/GoldenImage.h`). On a mismatch the test
+writes `<name>.actual.png` and `<name>.diff.png` to `build/<preset>/tests/golden-out/` (CI uploads
+them as the `golden-out` artifact). After an intended visual change, regenerate the references and
+commit them:
+
+```
+PLR_UPDATE_GOLDEN=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a build/desktop-release/tests/plr_gl_tests
+```
+
+References are rendered with Mesa llvmpipe; a hardware driver may differ by more than the
+tolerance, so compare against llvmpipe when in doubt.
+
+**Shader checks.** `plr_add_shader_check(<name> SRC <dir> [INCLUDES <dirs>] FILES <files>)`
+(`cmake/PlrShaderCheck.cmake`) adds one test per shader. Naga is found through `-DPLR_NAGA`,
+`NAGA_HOME` or `PATH`; without it only the GLSL 430 half runs.
+
+**CI** (`.github/workflows/ci.yml`) runs the desktop build and all tests on every push and pull
+request, plus the web build of `viewer`.
 
 ## Web build
 
