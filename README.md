@@ -96,6 +96,14 @@ PLR_UPDATE_GOLDEN=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a build/desktop-release/te
 References are rendered with Mesa llvmpipe; a hardware driver may differ by more than the
 tolerance, so compare against llvmpipe when in doubt.
 
+**Whole-app render tests.** The desktop platform can capture a frame deterministically:
+`PLR_FIXED_DT=<s>` fixes the frame time, and `PLR_CAPTURE_FRAME=<n>` with `PLR_CAPTURE_OUT=<file.pam>`
+writes frame n (the scene viewport's texture, or the window) and exits
+(`include/plr/platform/Capture.h`). `plr_add_render_test(<name> APP <target> FRAME <n> GOLDEN_DIR <dir>)`
+(`cmake/PlrRenderTest.cmake`) wraps this in a ctest that compares the frame with `<dir>/<name>.png`;
+the engine uses it for `viewer` and `first-app` (`ctest -L render`). The same
+`PLR_UPDATE_GOLDEN=1` rule applies, and the tests need the same Xvfb setup as the GL tests.
+
 **Shader checks.** `plr_add_shader_check(<name> SRC <dir> [INCLUDES <dirs>] FILES <files>)`
 (`cmake/PlrShaderCheck.cmake`) adds one test per shader. Naga is found through `-DPLR_NAGA`,
 `NAGA_HOME` or `PATH`; without it only the GLSL 430 half runs.

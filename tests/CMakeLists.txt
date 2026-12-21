@@ -50,3 +50,9 @@ if(COMMAND plr_add_shader_check)
     plr_add_shader_check(first-app SRC ${PROJECT_SOURCE_DIR}/examples/first-app
         FILES pattern.comp show.vert show.frag)
 endif()
+
+# Whole-app render tests: frame N of an example, captured headlessly and compared with a golden PNG.
+if(COMMAND plr_add_render_test AND TARGET viewer AND TARGET first-app)
+    plr_add_render_test(viewer APP viewer FRAME 5 GOLDEN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/golden)
+    plr_add_render_test(first-app APP first-app FRAME 30 GOLDEN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/golden)
+endif()
