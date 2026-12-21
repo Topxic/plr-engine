@@ -27,6 +27,7 @@ add_library(plr
     src/shader/ReloadablePipeline.cpp
     src/rhi/Types.cpp
     src/platform/Input.cpp
+    src/platform/Capture.cpp
     src/core/Camera.cpp
     src/core/Controls.cpp
     src/core/PropertySystem.cpp)
