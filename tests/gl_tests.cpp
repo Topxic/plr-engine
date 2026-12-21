@@ -6,6 +6,7 @@
 
 #include "GLDevice.h"
 #include "plr/shader/ReloadableShader.h"
+#include "plr/testing/GoldenImage.h"
 
 #include "fill.comp.spv.h"
 #include "test.frag.spv.h"
@@ -19,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <thread>
+#include <vector>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -76,6 +78,53 @@ TEST_CASE("offscreen triangle renders and reads back") {
     CHECK(!called); // readback must be asynchronous
     dev.poll();
     CHECK(called);
+}
+
+// Golden image: a vertex-coloured triangle that leaves the clear colour visible, so rasterisation,
+// colour interpolation and orientation are all covered (the triangle above fills the target).
+TEST_CASE("vertex-coloured triangle matches its golden image") {
+    Device& dev = *g_device;
+    const float vertices[] = {-0.8f, -0.8f, 1, 0, 0,   // bottom left, red
+                              0.8f,  -0.8f, 0, 1, 0,   // bottom right, green
+                              -0.2f, 0.8f,  0, 0, 1};  // top, left of centre, blue
+    auto vb = dev.createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
+    dev.writeBuffer(*vb, 0, std::as_bytes(std::span(vertices)));
+    auto vs = dev.createShaderModule({ShaderStage::Vertex, "main", spirv(k_test_vert)});
+    auto fs = dev.createShaderModule({ShaderStage::Fragment, "main", spirv(k_test_frag)});
+    RenderPipelineDesc pd;
+    pd.vertex = vs.get();
+    pd.fragment = fs.get();
+    pd.vertexBuffers = {{5 * sizeof(float),
+                         false,
+                         {{0, Format::RG32Float, 0}, {1, Format::RGB32Float, 8}}}};
+    pd.colorFormats = {Format::RGBA8Unorm};
+    auto pipeline = dev.createRenderPipeline(pd);
+
+    constexpr uint32_t size = 64;
+    TextureDesc td;
+    td.width = td.height = size;
+    td.usage = TextureUsage::RenderTarget | TextureUsage::CopySrc;
+    auto target = dev.createTexture(td);
+
+    auto enc = dev.createCommandEncoder();
+    RenderPassDesc rp;
+    rp.colorAttachments = {{target.get(), LoadOp::Clear, {0.1f, 0.1f, 0.12f, 1}}};
+    auto pass = enc->beginRenderPass(rp);
+    pass->setPipeline(*pipeline);
+    pass->setVertexBuffer(0, *vb);
+    pass->draw(3);
+    pass->end();
+    dev.submit(*enc);
+
+    std::vector<std::byte> pixels;
+    dev.readTextureAsync(*target, [&](std::span<const std::byte> px) { pixels.assign(px.begin(), px.end()); });
+    dev.poll();
+    // GL reads back bottom row first; store references top row first, as they are viewed.
+    plr::testing::flipRows(pixels, size, size);
+    const auto r = plr::testing::compareGolden(PLR_GOLDEN_DIR, PLR_GOLDEN_OUT, "gl_triangle", pixels,
+                                               size, size, {.channelTolerance = 2, .maxMismatchFraction = 0.002});
+    INFO(r.message);
+    CHECK(r.ok);
 }
 
 // A pipeline with depthWrite = false must not stop the next pass from clearing depth

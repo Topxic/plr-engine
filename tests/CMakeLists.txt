@@ -13,7 +13,11 @@ if(PLR_BUILD_OPENGL AND NOT EMSCRIPTEN)
     plr_compile_shaders(plr_gl_tests ${CMAKE_CURRENT_BINARY_DIR}/generated
         ${CMAKE_CURRENT_SOURCE_DIR}/shaders test.vert test.frag fill.comp)
     target_include_directories(plr_gl_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/rhi/opengl)
-    target_link_libraries(plr_gl_tests PRIVATE plr::plr)
+    target_link_libraries(plr_gl_tests PRIVATE plr::plr plr::testing)
+    # References live in the source tree; failures write *.actual.png / *.diff.png to the build tree.
+    target_compile_definitions(plr_gl_tests PRIVATE
+        PLR_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
+        PLR_GOLDEN_OUT="${CMAKE_CURRENT_BINARY_DIR}/golden-out")
     add_test(NAME plr_gl_tests COMMAND plr_gl_tests)
     set_tests_properties(plr_gl_tests PROPERTIES SKIP_RETURN_CODE 77)
 endif()
