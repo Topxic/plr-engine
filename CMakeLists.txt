@@ -120,8 +120,6 @@ if(PLR_BUILD_OPENGL AND NOT EMSCRIPTEN)
     include(PlrShaderCheck) # plr_add_shader_check(), also used by projects that embed the engine
 endif()
 
-# Later phases: src/rhi/webgpu, src/platform/web
-
 if(PLR_BUILD_EXAMPLES AND (EMSCRIPTEN OR PLR_BUILD_OPENGL))
     add_subdirectory(examples)
 endif()
