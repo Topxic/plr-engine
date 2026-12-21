@@ -100,8 +100,18 @@ tolerance, so compare against llvmpipe when in doubt.
 (`cmake/PlrShaderCheck.cmake`) adds one test per shader. Naga is found through `-DPLR_NAGA`,
 `NAGA_HOME` or `PATH`; without it only the GLSL 430 half runs.
 
-**CI** (`.github/workflows/ci.yml`) runs the desktop build and all tests on every push and pull
-request, plus the web build of `viewer`.
+**WebGPU tests** (`tests/web`) run in a browser: the `web-tests` preset builds one wasm page that
+renders the golden triangle (compared with the OpenGL reference) and runs a compute pass with
+dynamic offsets. `run.mjs` serves it and runs it in headless Chromium on SwiftShader's WebGPU
+adapter, so no GPU or display is needed:
+
+```
+cmake --preset web-tests && cmake --build --preset web-tests     # after the web build setup below
+cd tests/web && npm install && npx playwright install chromium && npm test
+```
+
+**CI** (`.github/workflows/ci.yml`) runs the desktop build and all native tests on every push and
+pull request, plus the web build of the examples and the WebGPU tests.
 
 ## Web build
 
