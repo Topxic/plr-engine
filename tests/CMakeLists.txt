@@ -47,4 +47,6 @@ if(COMMAND plr_add_shader_check)
     plr_add_shader_check(viewer SRC ${PROJECT_SOURCE_DIR}/examples/viewer
         INCLUDES ${PROJECT_SOURCE_DIR}/examples/viewer
         FILES viewer.vert viewer.frag axes.frag grid.vert grid.frag)
+    plr_add_shader_check(first-app SRC ${PROJECT_SOURCE_DIR}/examples/first-app
+        FILES pattern.comp show.vert show.frag)
 endif()
