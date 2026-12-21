@@ -8,7 +8,6 @@
 # PlrWebShaders.cmake: -DPLR_NAGA, then NAGA_HOME/bin, then PATH. Without it the WGSL step is
 # skipped with a note in the test output.
 find_program(PLR_NAGA naga HINTS $ENV{NAGA_HOME}/bin)
-set(_plr_shader_check_script ${CMAKE_CURRENT_LIST_DIR}/PlrShaderCheckRun.cmake)
 
 function(plr_add_shader_check name)
     cmake_parse_arguments(A "" "SRC" "INCLUDES;FILES" ${ARGN})
@@ -25,7 +24,7 @@ function(plr_add_shader_check name)
                 -DSHADER=${A_SRC}/${file}
                 -DINCLUDES=${includes}
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/shader-check/${name}/${file}
-                -P ${_plr_shader_check_script})
+                -P ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PlrShaderCheckRun.cmake)
         set_tests_properties("shader:${name}/${file}" PROPERTIES LABELS shader)
     endforeach()
 endfunction()

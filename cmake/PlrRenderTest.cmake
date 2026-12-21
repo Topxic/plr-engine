@@ -10,7 +10,6 @@
 #
 # Needs an OpenGL 4.3 context: run ctest under Xvfb with Mesa llvmpipe, like the GL tests
 # (LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ctest). References should be rendered the same way.
-set(_plr_render_test_script ${CMAKE_CURRENT_LIST_DIR}/PlrRenderTestRun.cmake)
 
 function(plr_add_render_test name)
     cmake_parse_arguments(A "" "APP;FRAME;GOLDEN_DIR;DT;TOLERANCE;MAX_MISMATCH;TIMEOUT;WORKING_DIRECTORY" "" ${ARGN})
@@ -39,7 +38,7 @@ function(plr_add_render_test name)
             -DWORK=${work}
             -DTOLERANCE=${A_TOLERANCE}
             -DMAX_MISMATCH=${A_MAX_MISMATCH}
-            -P ${_plr_render_test_script})
+            -P ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PlrRenderTestRun.cmake)
     set_tests_properties("render:${name}" PROPERTIES LABELS render)
     if(A_TIMEOUT)
         set_tests_properties("render:${name}" PROPERTIES TIMEOUT ${A_TIMEOUT})
