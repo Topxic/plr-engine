@@ -21,6 +21,9 @@ enum class MouseButton : uint8_t { Left, Right, Middle, Count };
 std::string_view toString(Key key);
 
 /// Per-frame pressed/released state, as the old EasyOpenGL Keyboard/Mouse offered.
+/// The platform fills it from window events; apps read it in App::onUpdate. "Pressed" and
+/// "released" are true only in the frame where the change happened. Mouse positions are window
+/// coordinates with the origin at the top left; scroll accumulates the frame's wheel steps.
 class InputState {
 public:
     void setKey(Key key, bool down);
