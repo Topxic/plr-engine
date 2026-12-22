@@ -31,7 +31,17 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${server.address().port}/${page}`;
 
 // SwiftShader gives headless Chromium a software WebGPU adapter; no GPU or display is needed.
-const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader'] });
+// Without the Vulkan flags the canvas and WebGPU use different drivers, and the device is
+// sometimes lost on the first canvas frame, before the readbacks arrive.
+const browser = await chromium.launch({
+  args: [
+    '--enable-unsafe-webgpu',
+    '--use-webgpu-adapter=swiftshader',
+    '--enable-features=Vulkan',
+    '--use-vulkan=swiftshader',
+    '--use-angle=swiftshader',
+  ],
+});
 let code = 1;
 try {
   const tab = await browser.newPage();
