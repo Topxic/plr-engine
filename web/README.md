@@ -3,8 +3,19 @@
 `shell.html` is the page Emscripten wraps around every web build of the engine (`--shell-file`),
 for the examples here and for the showcases. Other pages embed those builds, most notably the
 portfolio site, which loads each demo's page in a same-origin `<iframe>`. This file is the contract
-such a page can rely on. The current version is **2**, stated in the page as
-`<meta name="plr-shell" content="2">` so an embedding site can check it.
+such a page can rely on. The current version is **3**, stated in the page as
+`<meta name="plr-shell" content="3">` so an embedding site can check it.
+
+## Contract, version 3
+
+Everything in version 2 below holds, with these changes:
+
+| Part | Guarantee |
+| --- | --- |
+| Marker | `<meta name="plr-shell" content="3">`. |
+| Graphics API | The app runs on WebGPU. If the browser has none, or offers no adapter or device, it runs on WebGL 2 with `EXT_color_buffer_float`, unless the app needs compute shaders (`AppConfig::requiresCompute`). The first line in the console says when it is WebGL 2. |
+| "Unsupported" | `reason` is `'unsupported'` only when neither will do. An embedding page must no longer refuse to load the demo because WebGPU is missing. |
+| URL parameter | `?backend=webgl2` skips WebGPU, for testing. Nothing else is read from the URL. |
 
 ## Contract, version 2
 

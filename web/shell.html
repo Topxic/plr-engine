@@ -29,7 +29,7 @@
   function plrFailed(reason) {
     status.hidden = false;
     status.textContent = reason === 'unsupported'
-      ? 'This demo needs WebGPU or WebGL 2, and your browser provides neither. Try a recent Chrome, Edge or Safari.'
+      ? 'Your browser does not provide the graphics features this demo needs. Try a recent Chrome, Edge or Safari.'
       : 'Something went wrong. See the console.';
     report('failed', reason);
   }
