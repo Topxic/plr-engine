@@ -15,6 +15,7 @@ Everything in version 2 below holds, with these changes:
 | Marker | `<meta name="plr-shell" content="3">`. |
 | Graphics API | The app runs on WebGPU. If the browser has none, or offers no adapter or device, it runs on WebGL 2 with `EXT_color_buffer_float`, unless the app needs compute shaders (`AppConfig::requiresCompute`). The first line in the console says when it is WebGL 2. |
 | "Unsupported" | `reason` is `'unsupported'` only when neither will do. An embedding page must no longer refuse to load the demo because WebGPU is missing. |
+| Tablets | A device with only a touch screen gets the "Settings" window of version 2 at every canvas size. |
 | URL parameter | `?backend=webgl2` skips WebGPU, for testing. Nothing else is read from the URL. |
 
 ## Contract, version 2

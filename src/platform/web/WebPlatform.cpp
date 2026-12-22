@@ -344,6 +344,7 @@ int run(const AppConfig& config, std::unique_ptr<App> app) {
     g->window = glfwCreateWindow(int(config.width), int(config.height), config.title.c_str(), nullptr, nullptr);
     if (!g->window) return 1;
     plr_js_listen_for_touches(config.canvasSelector.c_str());
+    ui::setTouchDevice(EM_ASM_INT({ return matchMedia('(hover: none) and (pointer: coarse)').matches ? 1 : 0; }));
     if (!config.captureWheel) plr_js_leave_wheel_to_page();
     emscripten_glfw_make_canvas_resizable(g->window, "window", nullptr); // follow the page size
 

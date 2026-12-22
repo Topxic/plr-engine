@@ -40,6 +40,8 @@ struct Hint {
     double shownAt = -1;
 } hint;
 bool touchInput = false;
+bool touchDevice = false;
+bool pageResized = false; // since the last frame, only where the scene is pinned
 
 /// The one window that holds all panels when compact().
 struct Settings {
@@ -83,7 +85,7 @@ void applyCompactStyle(bool on) {
 bool beginSettings() {
     const ImGuiViewport* view = ImGui::GetMainViewport();
     const bool portrait = view->WorkSize.y > view->WorkSize.x;
-    const ImVec2 size = portrait ? ImVec2(view->WorkSize.x, view->WorkSize.y * 0.5f)
+    const ImVec2 size = portrait ? ImVec2(std::min(view->WorkSize.x, 480.f), view->WorkSize.y * 0.5f)
                                  : ImVec2(std::min(view->WorkSize.x * 0.5f, 380.f), view->WorkSize.y);
     ImGui::SetNextWindowPos({view->WorkPos.x + view->WorkSize.x - size.x,
                              view->WorkPos.y + view->WorkSize.y - size.y});
@@ -140,6 +142,12 @@ void dockspace() {
     lastScene = nullptr; // new frame: set again by this frame's scene viewport
     ImGuizmo::BeginFrame();
     applyCompactStyle(compact());
+    if (kPinnedScene) {
+        static ImVec2 last(0, 0);
+        const ImVec2 size = ImGui::GetIO().DisplaySize;
+        pageResized = size.x != last.x || size.y != last.y;
+        last = size;
+    }
     settings.lastSections = settings.sections;
     settings.sections = 0;
     settings.current.clear();
@@ -152,7 +160,7 @@ void dockspace() {
 
 bool compact() {
     const ImVec2 size = ImGui::GetIO().DisplaySize;
-    return std::min(size.x, size.y) < kCompactBelow;
+    return touchDevice || std::min(size.x, size.y) < kCompactBelow;
 }
 
 bool beginPanel(const char* title, glm::vec2 firstUsePos, glm::vec2 firstUseSize) {
@@ -202,6 +210,7 @@ void setSceneHint(std::string mouse, std::string touch) {
 bool sceneHovered() { return scene.hovered; }
 
 void setTouchInput(bool active) { touchInput = active; }
+void setTouchDevice(bool only) { touchDevice = only; }
 
 void touchScroll(float pixels) {
     ImGuiWindow* window = ImGui::GetCurrentContext()->HoveredWindow;
@@ -334,8 +343,11 @@ bool widget(core::PropertySystem& ps, const Property& p) {
 
 void placeNextWindow(glm::vec2 pos, glm::vec2 size) {
     const ImVec2 origin = ImGui::GetMainViewport()->WorkPos;
-    ImGui::SetNextWindowPos(ImVec2(origin.x + pos.x, origin.y + pos.y), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(size.x, size.y), ImGuiCond_FirstUseEver);
+    // In a page the panels go back to their places when the demo changes size (fullscreen): a small
+    // canvas had pushed them on top of each other.
+    const ImGuiCond when = pageResized ? ImGuiCond_Always : ImGuiCond_FirstUseEver;
+    ImGui::SetNextWindowPos(ImVec2(origin.x + pos.x, origin.y + pos.y), when);
+    ImGui::SetNextWindowSize(ImVec2(size.x, size.y), when);
 }
 
 bool propertyPanel(const char* title, core::PropertySystem& properties, glm::vec2 firstUsePos,
@@ -422,7 +434,9 @@ glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture) {
     if (open) {
         const ImVec2 avail = ImGui::GetContentRegionAvail();
         const float scale =
-            full ? std::clamp(ImGui::GetIO().DisplayFramebufferScale.x, 1.f, kMaxPhoneScale) : 1.f;
+            full && std::min(work.x, work.y) < kCompactBelow // a tablet has too many pixels for more
+                ? std::clamp(ImGui::GetIO().DisplayFramebufferScale.x, 1.f, kMaxPhoneScale)
+                : 1.f;
         size = {uint32_t(std::max(avail.x, 0.f) * scale), uint32_t(std::max(avail.y, 0.f) * scale)};
         scene.hovered = ImGui::IsWindowHovered();
         scene.focused = ImGui::IsWindowFocused();
