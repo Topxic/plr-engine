@@ -42,7 +42,7 @@ TouchGestures::Frame TouchGestures::update(float dt,
 
     case State::Undecided: {
         point(start_, false);
-        held_ += dt;
+        held_ += std::min(dt, 0.05f); // a slow frame is not a long touch
         if (frames_++ == 0) break; // hover for one frame first
         const TouchTarget on = target(start_);
         const glm::vec2 moved = a_ - start_;

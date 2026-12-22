@@ -95,7 +95,10 @@ TEST_CASE("holding a panel presses it, touching a handle presses at once") {
     Fingers f;
     f.down({{120, 100}});
     CHECK(!f.frame().pressed);
-    CHECK(f.frame(0.3f).pressed);
+    CHECK(!f.frame(0.3f).pressed); // one slow frame is not a hold
+    bool pressed = false;
+    for (int i = 0; i < 15; ++i) pressed |= f.frame().pressed;
+    CHECK(pressed);
     f.down({});
     f.frame();
 
