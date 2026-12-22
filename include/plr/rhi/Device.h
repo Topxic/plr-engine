@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <span>
+#include <string>
 
 namespace plr::rhi {
 
@@ -27,6 +28,9 @@ public:
     virtual const Limits& limits() const = 0;
     /// Optional features (e.g. filtering of 32-bit float textures) present on this device.
     virtual const Features& features() const = 0;
+    /// The GPU as the driver or browser names it, for people and for platform::detectHardware. May
+    /// be vague ("Apple GPU") or empty; WebGPU gives the maker first.
+    virtual std::string gpuName() const = 0;
 
     virtual std::unique_ptr<Buffer> createBuffer(const BufferDesc& desc) = 0;
     virtual std::unique_ptr<Texture> createTexture(const TextureDesc& desc) = 0;

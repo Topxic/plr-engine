@@ -2,6 +2,7 @@
 
 #include "plr/shader/ShaderCompiler.h" // kNoSampler
 
+#include <emscripten/html5_webgl.h>
 #include <GLES3/gl3.h>
 #include <webgl/webgl2.h> // glGetBufferSubData, which OpenGL ES lacks
 
@@ -12,6 +13,8 @@
 
 namespace plr::rhi::webgl {
 namespace {
+
+constexpr GLenum GL_UNMASKED_RENDERER_WEBGL = 0x9246; // of WEBGL_debug_renderer_info
 
 struct FormatInfo {
     GLenum internal, format, type;
@@ -399,6 +402,14 @@ public:
     Backend backend() const override { return Backend::WebGL2; }
     const Limits& limits() const override { return limits_; }
     const Features& features() const override { return features_; }
+    std::string gpuName() const override {
+        // Firefox gives the name as GL_RENDERER; elsewhere that is only "WebKit WebGL".
+        const bool unmasked = emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(),
+                                                                "WEBGL_debug_renderer_info");
+        const auto* name = reinterpret_cast<const char*>(
+            glGetString(unmasked ? GL_UNMASKED_RENDERER_WEBGL : GL_RENDERER));
+        return name ? name : "";
+    }
 
     std::unique_ptr<Buffer> createBuffer(const BufferDesc& d) override { return std::make_unique<GLBuffer>(d); }
     std::unique_ptr<Texture> createTexture(const TextureDesc& d) override {

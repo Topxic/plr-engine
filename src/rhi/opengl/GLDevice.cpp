@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
+#include <string>
 #include <unordered_map>
 
 namespace plr::rhi::gl {
@@ -425,6 +426,10 @@ public:
     Backend backend() const override { return Backend::OpenGL; }
     const Limits& limits() const override { return limits_; }
     const Features& features() const override { return features_; }
+    std::string gpuName() const override {
+        const auto* name = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+        return name ? name : "";
+    }
 
     std::unique_ptr<Buffer> createBuffer(const BufferDesc& d) override {
         return std::make_unique<GLBuffer>(d);

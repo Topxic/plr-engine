@@ -308,6 +308,18 @@ public:
     Backend backend() const override { return Backend::WebGPU; }
     const Limits& limits() const override { return limits_; }
     const Features& features() const override { return features_; }
+    std::string gpuName() const override {
+        WGPUAdapterInfo info = WGPU_ADAPTER_INFO_INIT;
+        if (wgpuDeviceGetAdapterInfo(device_, &info) != WGPUStatus_Success) return "";
+        std::string name;
+        for (const WGPUStringView part : {info.vendor, info.architecture, info.device, info.description}) {
+            if (!part.data || part.length == 0) continue;
+            if (!name.empty()) name += ' ';
+            name.append(part.data, part.length);
+        }
+        wgpuAdapterInfoFreeMembers(info);
+        return name;
+    }
 
     std::unique_ptr<Buffer> createBuffer(const BufferDesc& d) override {
         auto b = std::make_unique<WebBuffer>();
