@@ -29,6 +29,7 @@ add_library(plr
     src/platform/Input.cpp
     src/platform/Touch.cpp
     src/platform/Capture.cpp
+    src/platform/Hardware.cpp
     src/core/Camera.cpp
     src/core/Controls.cpp
     src/core/PropertySystem.cpp
