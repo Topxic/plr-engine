@@ -2,6 +2,7 @@
 
 #include <glm/gtc/type_ptr.hpp>
 #include <imgui.h>
+#include <imgui_internal.h> // scrolling the window under a finger
 // ImGuizmo.h does not include imgui.h itself.
 #include <ImGuizmo.h>
 
@@ -23,6 +24,111 @@ struct SceneState {
 };
 SceneState scene;
 const rhi::Texture* lastScene = nullptr; // for frame capture
+
+#ifdef __EMSCRIPTEN__
+constexpr bool kPinnedScene = true; // a web page has no use for moving the scene around
+#else
+constexpr bool kPinnedScene = false;
+#endif
+constexpr float kCompactBelow = 500.f; // shorter side of the window
+constexpr float kMaxPhoneScale = 1.5f; // render target pixels per screen pixel
+constexpr double kHintTime = 10.0, kHintFade = 1.0;
+
+struct Hint {
+    std::string mouse, touch;
+    double shownAt = -1;
+} hint;
+bool touchInput = false;
+
+/// The one window that holds all panels when compact().
+struct Settings {
+    bool open = false;
+    bool visible = false; // drawn and not collapsed in this frame
+    int sections = 0, lastSections = 0;
+    std::string current;       // section between beginPanel and endPanel, or the last one
+    bool currentOpen = false;  // that section is unfolded
+    bool inCompact = false;    // how the current panel was begun
+} settings;
+
+/// Larger text and controls for fingers. The app's own style comes back when the window grows.
+void applyCompactStyle(bool on) {
+    static ImGuiContext* context = nullptr;
+    static ImGuiStyle normal;
+    static bool applied = false;
+    if (context != ImGui::GetCurrentContext()) {
+        context = ImGui::GetCurrentContext();
+        applied = false;
+        settings = {};
+    }
+    if (on == applied) return;
+    applied = on;
+    ImGuiStyle& style = ImGui::GetStyle();
+    if (!on) {
+        style = normal;
+        return;
+    }
+    normal = style;
+    style.FontScaleMain *= 1.2f;
+    style.FramePadding = {10, 9};
+    style.ItemSpacing = {10, 9};
+    style.ItemInnerSpacing = {8, 6};
+    style.GrabMinSize = 26;
+    style.ScrollbarSize = 10;
+    style.FrameRounding = 4;
+    style.TouchExtraPadding = {4, 4};
+}
+
+/// Opens (or continues) the Settings window. Returns false if nothing in it is visible.
+bool beginSettings() {
+    const ImGuiViewport* view = ImGui::GetMainViewport();
+    const bool portrait = view->WorkSize.y > view->WorkSize.x;
+    const ImVec2 size = portrait ? ImVec2(view->WorkSize.x, view->WorkSize.y * 0.5f)
+                                 : ImVec2(std::min(view->WorkSize.x * 0.5f, 380.f), view->WorkSize.y);
+    ImGui::SetNextWindowPos({view->WorkPos.x + view->WorkSize.x - size.x,
+                             view->WorkPos.y + view->WorkSize.y - size.y});
+    ImGui::SetNextWindowSize(size);
+    ImGui::SetNextWindowBgAlpha(0.92f);
+    const bool visible = ImGui::Begin("Settings", &settings.open,
+                                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                                          ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking |
+                                          ImGuiWindowFlags_NoSavedSettings);
+    ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * 0.55f); // room for the labels
+    return visible;
+}
+
+void settingsButton() {
+    const ImGuiViewport* view = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos({view->WorkPos.x + view->WorkSize.x - 12, view->WorkPos.y + view->WorkSize.y - 12},
+                            ImGuiCond_Always, {1, 1});
+    ImGui::SetNextWindowBgAlpha(0);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(16, 14));
+    ImGui::Begin("##settings-button", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+    if (ImGui::Button("Settings")) settings.open = true;
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+}
+
+void drawHint() {
+    const std::string& text = touchInput || compact() ? hint.touch : hint.mouse;
+    if (text.empty() || !scene.active) return;
+    const double now = ImGui::GetTime();
+    if (hint.shownAt < 0) hint.shownAt = now;
+    const double left = hint.shownAt + kHintTime - now;
+    if (left <= 0) return;
+    const float alpha = float(std::min(left / kHintFade, 1.0));
+    const float wrap = std::max(scene.imageSize.x - 60.f, 50.f);
+    const ImVec2 size = ImGui::CalcTextSize(text.c_str(), nullptr, false, wrap);
+    const ImVec2 at(scene.imageMin.x + (scene.imageSize.x - size.x) / 2, scene.imageMin.y + 20);
+    scene.drawList->AddRectFilled({at.x - 12, at.y - 8}, {at.x + size.x + 12, at.y + size.y + 8},
+                                  ImGui::GetColorU32(ImVec4(0, 0, 0, 0.65f * alpha)), 6);
+    scene.drawList->AddText(ImGui::GetFont(), ImGui::GetFontSize(), at,
+                            ImGui::GetColorU32(ImVec4(1, 1, 1, alpha)), text.c_str(), nullptr, wrap);
+}
 } // namespace
 
 const rhi::Texture* lastSceneTexture() { return lastScene; }
@@ -30,7 +136,67 @@ const rhi::Texture* lastSceneTexture() { return lastScene; }
 void dockspace() {
     lastScene = nullptr; // new frame: set again by this frame's scene viewport
     ImGuizmo::BeginFrame();
-    ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
+    applyCompactStyle(compact());
+    settings.lastSections = settings.sections;
+    settings.sections = 0;
+    settings.current.clear();
+    if (compact()) {
+        if (!settings.open && settings.lastSections > 0) settingsButton();
+    } else if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_DockingEnable) {
+        ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
+    }
+}
+
+bool compact() {
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    return std::min(size.x, size.y) < kCompactBelow;
+}
+
+bool beginPanel(const char* title, glm::vec2 firstUsePos, glm::vec2 firstUseSize) {
+    settings.inCompact = compact();
+    if (!settings.inCompact) {
+        placeNextWindow(firstUsePos, firstUseSize);
+        return ImGui::Begin(title);
+    }
+    const bool append = settings.current == title;
+    if (!append) {
+        settings.current = title;
+        settings.currentOpen = false;
+        ++settings.sections;
+    }
+    settings.visible = settings.open;
+    if (!settings.visible) return false;
+    const bool drawn = beginSettings();
+    if (!append) {
+        if (settings.sections == 1) ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
+        settings.currentOpen = ImGui::CollapsingHeader(title);
+    }
+    ImGui::PushID(title); // panels may use the same labels
+    return drawn && settings.currentOpen;
+}
+
+void endPanel() {
+    if (settings.inCompact) {
+        if (!settings.visible) return;
+        ImGui::PopID();
+        ImGui::PopItemWidth();
+    }
+    ImGui::End();
+}
+
+void setSceneHint(std::string mouse, std::string touch) {
+    hint = {std::move(mouse), std::move(touch), -1};
+}
+
+bool sceneHovered() { return scene.hovered; }
+
+void setTouchInput(bool active) { touchInput = active; }
+
+void touchScroll(float pixels) {
+    ImGuiWindow* window = ImGui::GetCurrentContext()->HoveredWindow;
+    while (window && window->ScrollMax.y <= 0 && (window->Flags & ImGuiWindowFlags_ChildWindow))
+        window = window->ParentWindow;
+    if (window && pixels != 0) ImGui::SetScrollY(window, window->Scroll.y - pixels);
 }
 
 glm::uvec2 initialViewportSize() { return {1024, 576}; }
@@ -108,7 +274,9 @@ template <typename T, typename Fn> bool edit(core::PropertySystem& ps, const Pro
 }
 
 bool widget(core::PropertySystem& ps, const Property& p) {
-    const char* name = p.name.c_str();
+    // The part behind "##" is not shown but keeps the widget's id when labels change or repeat.
+    const std::string label = p.label.empty() ? p.name : p.label + "##" + p.name;
+    const char* name = label.c_str();
     const bool bounded = p.min && p.max;
     const float fmin = p.min ? float(*p.min) : 0.f, fmax = p.max ? float(*p.max) : 0.f;
     const int imin = p.min ? int(*p.min) : 0, imax = p.max ? int(*p.max) : 0;
@@ -160,20 +328,29 @@ void placeNextWindow(glm::vec2 pos, glm::vec2 size) {
 }
 
 bool propertyPanel(const char* title, core::PropertySystem& properties, glm::vec2 firstUsePos,
-                   glm::vec2 firstUseSize) {
+                   glm::vec2 firstUseSize, const std::function<void()>& extra) {
     bool changed = false;
-    placeNextWindow(firstUsePos, firstUseSize);
-    if (ImGui::Begin(title)) {
+    if (beginPanel(title, firstUsePos, firstUseSize)) {
         // Copy: widget() assigns through the system while we iterate.
         const std::vector<Property> props = properties.all();
-        for (const auto& p : props) changed |= widget(properties, p);
+        bool advanced = false;
+        for (const auto& p : props) {
+            if (p.advanced) advanced = true;
+            else changed |= widget(properties, p);
+        }
+        if (advanced && ImGui::TreeNode("Advanced")) {
+            for (const auto& p : props)
+                if (p.advanced) changed |= widget(properties, p);
+            ImGui::TreePop();
+        }
         ImGui::Separator();
         if (ImGui::Button("Reset to defaults")) {
             properties.reset();
             changed = true;
         }
+        if (extra) extra();
     }
-    ImGui::End();
+    endPanel();
     return changed;
 }
 
@@ -194,7 +371,17 @@ glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture) {
     const bool firstFrame = lastWork.x == 0 && lastWork.y == 0;
     // A docked window is resized by its dock node; forcing a position on it would undock it.
     static bool wasDocked = false;
-    if (!firstFrame && !wasDocked && (work.x != lastWork.x || work.y != lastWork.y)) {
+    // Dragging a gizmo handle must not drag a floating scene window along with it.
+    ImGuiWindowFlags flags = scene.gizmoHot ? ImGuiWindowFlags_NoMove : 0;
+    const bool full = compact();
+    if (full) {
+        lastWork = work;
+        ImGui::SetNextWindowPos(origin, ImGuiCond_Always);
+        ImGui::SetNextWindowSize(work, ImGuiCond_Always);
+        ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
+        flags |= ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking |
+                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
+    } else if (!firstFrame && !wasDocked && (work.x != lastWork.x || work.y != lastWork.y)) {
         lastWork = work;
         ImGui::SetNextWindowPos(pos, ImGuiCond_Always);
         ImGui::SetNextWindowSize(fill, ImGuiCond_Always);
@@ -202,8 +389,10 @@ glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture) {
         lastWork = work;
         placeNextWindow({330, 10}, {fill.x, fill.y});
     }
-    // Dragging a gizmo handle must not drag a floating scene window along with it.
-    const ImGuiWindowFlags flags = scene.gizmoHot ? ImGuiWindowFlags_NoMove : 0;
+    if (kPinnedScene)
+        flags |= ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBringToFrontOnFocus;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, full ? 0.f : ImGui::GetStyle().WindowBorderSize);
     const bool open = ImGui::Begin(title, nullptr, flags);
     wasDocked = ImGui::IsWindowDocked();
     scene.active = false;
@@ -212,7 +401,9 @@ glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture) {
     scene.gizmoHot = false;
     if (open) {
         const ImVec2 avail = ImGui::GetContentRegionAvail();
-        size = {uint32_t(std::max(avail.x, 0.f)), uint32_t(std::max(avail.y, 0.f))};
+        const float scale =
+            full ? std::clamp(ImGui::GetIO().DisplayFramebufferScale.x, 1.f, kMaxPhoneScale) : 1.f;
+        size = {uint32_t(std::max(avail.x, 0.f) * scale), uint32_t(std::max(avail.y, 0.f) * scale)};
         scene.hovered = ImGui::IsWindowHovered();
         scene.focused = ImGui::IsWindowFocused();
 #ifdef __EMSCRIPTEN__
@@ -230,6 +421,7 @@ glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture) {
 }
 
 void endSceneViewport() {
+    drawHint();
     // The scene is interactive: let the app see mouse input while the cursor is over it, unless
     // a gizmo owns the mouse (otherwise the camera would orbit while dragging a handle).
     if (scene.active && scene.hovered && !scene.gizmoHot) ImGui::SetNextFrameWantCaptureMouse(false);
@@ -240,7 +432,7 @@ void endSceneViewport() {
     scene.active = false;
     scene.drawList = nullptr;
     ImGui::End();
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
 }
 
 glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture) {
