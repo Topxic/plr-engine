@@ -1,21 +1,22 @@
 # Portable-lightweight-rendering-engine
 
 Cross-platform graphics engine with a backend-agnostic, WebGPU-shaped rendering API (RHI).
-The same application code builds for two backends: OpenGL 4.3+ on the desktop (GLFW) and WebGPU in
-the browser (Emscripten + emdawnwebgpu). The design and its history are in
+The same application code builds for OpenGL 4.3+ on the desktop (GLFW) and for the browser, on
+WebGPU (Emscripten + emdawnwebgpu) or, where there is none, WebGL 2. The design and its history are in
 [.agent/plans/implementation-plan.md](.agent/plans/implementation-plan.md).
 
 ## Features
 
 - RHI (`include/plr/rhi`): device, buffers, textures, samplers, bind groups, render and compute
   pipelines, command encoders, async readback, WebGPU-baseline limits
-- Backends: OpenGL (`src/rhi/opengl`, GL error checking in debug builds) and WebGPU
-  (`src/rhi/webgpu`)
+- Backends: OpenGL (`src/rhi/opengl`, GL error checking in debug builds), WebGPU
+  (`src/rhi/webgpu`) and WebGL 2 (`src/rhi/webgl`, no compute shaders or storage buffers)
 - Platforms: GLFW (`src/platform/glfw`) and web (`src/platform/web`) behind one `App` interface;
   engine-owned input enum and state
 - Shaders (`plr/shader`): GLSL 450 with `#include` to SPIR-V, file-mapped errors, block reflection.
   Desktop compiles at runtime with hot reload (`ReloadableShader`, `ReloadableComputePipeline`,
   `ReloadableRenderPipeline`); web compiles at build time with `plr-shaderc` and Naga to WGSL
+  and GLSL ES 3.00
 - Core: perspective/orthographic camera, free-fly and orbit controls, `PropertySystem` (JSON
   presets, std140 shader-block output validated against reflection)
 - UI (`plr/ui`): ImGui docking, property panels, dockable scene viewport, ImGuizmo gizmos, file dialog
@@ -110,10 +111,10 @@ the engine uses it for `viewer` and `first-app` (`ctest -L render`). The same
 (`cmake/PlrShaderCheck.cmake`) adds one test per shader. Naga is found through `-DPLR_NAGA`,
 `NAGA_HOME` or `PATH`; without it only the GLSL 430 half runs.
 
-**WebGPU tests** (`tests/web`) run in a browser: the `web-tests` preset builds one wasm page that
+**Web tests** (`tests/web`) run in a browser: the `web-tests` preset builds one wasm page that
 renders the golden triangle (compared with the OpenGL reference) and runs a compute pass with
-dynamic offsets. `run.mjs` serves it and runs it in headless Chromium on SwiftShader's WebGPU
-adapter, so no GPU or display is needed:
+dynamic offsets. `run.mjs` serves it and runs it in headless Chromium on SwiftShader, on WebGPU and
+then on WebGL 2 (without the compute pass), so no GPU or display is needed:
 
 ```
 cmake --preset web-tests && cmake --build --preset web-tests     # after the web build setup below
@@ -121,7 +122,7 @@ cd tests/web && npm install && npx playwright install chromium && npm test
 ```
 
 **CI** (`.github/workflows/ci.yml`) runs the desktop build and all native tests on every push and
-pull request, plus the web build of the examples and the WebGPU tests.
+pull request, plus the web build of the examples and the web tests.
 
 ## Web build
 
@@ -136,13 +137,14 @@ cmake --preset desktop-release && cmake --build --preset desktop-release
 cmake --preset web-release && cmake --build --preset web-release
 ```
 
-Serve `build/web-release/examples/` over HTTP and open `viewer.html` in a WebGPU-capable browser.
+Serve `build/web-release/examples/` over HTTP and open `viewer.html`. It uses WebGPU, or WebGL 2
+in a browser without it or with `?backend=webgl2` in the address.
 `web-debug` reuses the Release dependencies.
 
 ### Writing shaders that work on both backends
 
-Shaders are GLSL 450 compiled to SPIR-V, then to GLSL 430 (OpenGL) or WGSL (WebGPU). WGSL is
-stricter, so:
+Shaders are GLSL 450 compiled to SPIR-V, then to GLSL 430 (OpenGL), WGSL (WebGPU) or GLSL
+ES 3.00 (WebGL 2). WGSL is stricter, so:
 
 - **Separate textures and samplers**: `uniform texture3D t; uniform sampler s;` and
   `sampler3D(t, s)` at the use site. Combined `sampler3D` has no WGSL equivalent.
@@ -152,6 +154,13 @@ stricter, so:
   separate bind group layout (`ReadOnlyStorageBuffer`) from the compute pass.
 - **No `r16float` storage images** in core WebGPU: use `rgba16f`/`rgba8`/`r32f`.
 - **Uniform blocks**: bind `BlockInfo::alignedSize()` (WGSL rounds structs up to 16 bytes).
+- **WebGL 2 has no compute shaders, storage buffers or storage textures.** Check
+  `device.features().compute`. Without it, do the same work in fragment passes that draw into float
+  textures (`ColorAttachment::depthSlice` selects a slice of a 3D texture) and read them with
+  `texelFetch`, or set `AppConfig::requiresCompute`. `PLR_NO_COMPUTE=1` turns the feature off on the
+  desktop, and `plr_add_render_test(... REFERENCE <name> ENVIRONMENT PLR_NO_COMPUTE=1)` checks that
+  both ways draw the same picture. The showcases do this.
+- A uniform block may have at most 16 KB on WebGL 2 (`Limits::maxUniformBufferBindingSize`).
 - No `bool` in blocks (use `uint`), as before.
 
 OpenGL clip space (y up, depth -1..1) is kept: Naga runs with `--keep-coordinate-space` and the web

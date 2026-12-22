@@ -1,7 +1,10 @@
 // plr-shaderc: build-time shader compiler for the web build.
 //   plr-shaderc <shader.{vert,frag,comp}> [-I dir]... [--check-glsl430] -o <outbase>
-// Writes <outbase>.spv (input for Naga -> WGSL) and <outbase>.json (uniform/storage block layouts
-// for PropertySystem). Exits non-zero with the compiler log on error.
+// Writes <outbase>.spv (input for Naga -> WGSL), <outbase>.json (uniform/storage block layouts
+// for PropertySystem) and, for vertex and fragment shaders, <outbase>.essl (GLSL ES 3.00 for
+// WebGL 2). That file is empty if the shader uses something WebGL 2 lacks, such as a storage buffer:
+// an app that runs there brings another shader for the purpose, and gets an error if it does not.
+// Exits non-zero with the compiler log on error.
 // --check-glsl430 also cross-compiles to GLSL 430, as the desktop OpenGL backend does at runtime,
 // so one call checks a shader for both backends (Naga then checks the WGSL side).
 #include "plr/shader/Reflection.h"
@@ -53,5 +56,10 @@ int main(int argc, char** argv) {
     spv.write(reinterpret_cast<const char*>(result.spirv.data()),
               static_cast<std::streamsize>(result.spirv.size() * 4));
     std::ofstream(outBase + ".json") << shader::blocksToJson(blocks);
+    if (input.extension() != ".comp") {
+        std::string essl;
+        if (!shader::spirvToGlslEs300(result.spirv, essl, error)) essl.clear();
+        std::ofstream(outBase + ".essl", std::ios::binary) << essl;
+    }
     return spv.good() ? 0 : 1;
 }

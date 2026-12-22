@@ -93,12 +93,16 @@ struct Limits {
     uint32_t maxComputeWorkgroupSizeZ = 64;
     uint32_t minUniformBufferOffsetAlignment = 256;
     uint32_t minStorageBufferOffsetAlignment = 256;
+    uint32_t maxUniformBufferBindingSize = 65536; // 16384 is what WebGL 2 guarantees
     uint32_t maxTextureDimension2D = 8192;
     uint32_t maxTextureDimension3D = 2048;
 };
 
 struct Features {
     bool float32Filterable = false;
+    /// Compute pipelines, storage buffers and storage textures. False on WebGL 2, and on OpenGL
+    /// when the environment variable PLR_NO_COMPUTE is set, to test the way around it.
+    bool compute = true;
 };
 
 // ---- (group, binding) addressing --------------------------------------------------------

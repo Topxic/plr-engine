@@ -1,6 +1,6 @@
-// WebGPU backend tests, run in a browser (see run.mjs). The same checks as the OpenGL tests where
+// WebGPU and WebGL 2 backend tests, run in a browser (see run.mjs), once per backend. The same checks as the OpenGL tests where
 // the APIs meet: an offscreen render compared with the golden image the GL backend renders, and
-// a compute pass with dynamic uniform offsets read back asynchronously.
+// a compute pass with dynamic uniform offsets read back asynchronously (WebGPU only).
 //
 // WebGPU device creation and readback are asynchronous, so the tests run as an App: onInit
 // records and submits the work, onUpdate waits for the readbacks, then the result is published
@@ -30,14 +30,16 @@ public:
     void onInit(Device& dev) override {
         dev_ = &dev;
         startTriangle();
-        startCompute();
+        if (dev.features().compute) startCompute();
+        else if (dev.backend() != Backend::WebGL2) fail("only WebGL 2 may lack compute");
     }
 
     void onUpdate(float, const platform::InputState&) override {
         if (done_) return;
         ++frames_;
         if (startMs_ == 0) startMs_ = emscripten_get_now();
-        const bool finished = trianglePixels_ && computeValues_;
+        const bool compute = dev_->features().compute;
+        const bool finished = trianglePixels_ && (computeValues_ || !compute);
         // Readbacks usually arrive within a few frames; a slow software adapter gets 30 s.
         if (!finished && emscripten_get_now() - startMs_ < 30000.0) return;
         std::printf("readbacks %s after %d frames\n", finished ? "completed" : "timed out", frames_);
@@ -48,9 +50,10 @@ public:
                                                   *trianglePixels_, kSize, kSize,
                                                   {.channelTolerance = 3, .maxMismatchFraction = 0.01});
             std::printf("%s\n", r.message.c_str());
-            if (!r.ok) fail("WebGPU triangle differs from the OpenGL golden image: " + r.message);
+            if (!r.ok) fail("triangle differs from the OpenGL golden image: " + r.message);
         }
-        if (!computeValues_) fail("compute readback never completed");
+        if (!compute) {}
+        else if (!computeValues_) fail("compute readback never completed");
         else {
             const auto& u = *computeValues_;
             // both dispatches write the same 64 elements; the second one wins
@@ -95,9 +98,13 @@ private:
         pass->draw(3);
         pass->end();
         dev_->submit(*enc);
-        // WebGPU reads back top row first, as the golden image is stored.
+        // WebGPU reads back top row first, as the golden image is stored, WebGL bottom row first.
         dev_->readTextureAsync(*target_, [this](std::span<const std::byte> px) {
             trianglePixels_.emplace(px.begin(), px.end());
+            if (dev_->backend() != Backend::WebGL2) return;
+            const size_t row = kSize * 4;
+            for (size_t y = 0; y < kSize; ++y)
+                std::memcpy(trianglePixels_->data() + y * row, px.data() + (kSize - 1 - y) * row, row);
         });
     }
 

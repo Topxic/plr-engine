@@ -161,6 +161,17 @@ TEST_CASE_FIXTURE(HeadlessImGui, "panels are windows on a large screen and one S
     frame();
     CHECK(extras == 1); // the first section is unfolded
 
+    // A tablet: large, but used with fingers only.
+    ImGui::GetIO().DisplaySize = {820, 1180};
+    frame();
+    CHECK(!plr::ui::compact());
+    plr::ui::setTouchDevice(true);
+    for (int i = 0; i < 2; ++i) frame();
+    CHECK(plr::ui::compact());
+    w = ImGui::FindWindowByName("Settings");
+    CHECK((w->Pos.x + w->Size.x == 820 && w->Size.x < 500));
+    plr::ui::setTouchDevice(false);
+
     ImGui::GetIO().DisplaySize = {800, 390};
     frame();
     frame();

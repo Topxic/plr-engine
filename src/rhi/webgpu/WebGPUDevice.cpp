@@ -209,6 +209,7 @@ struct WebCommandEncoder final : CommandEncoder {
         for (const auto& c : d.colorAttachments) {
             WGPURenderPassColorAttachment a = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
             a.view = c.target ? static_cast<WebTexture*>(c.target)->view : surfaceView;
+            if (c.target && c.target->desc().dimension == TextureDimension::D3) a.depthSlice = c.depthSlice;
             a.loadOp = c.loadOp == LoadOp::Clear ? WGPULoadOp_Clear : WGPULoadOp_Load;
             a.storeOp = WGPUStoreOp_Store;
             a.clearValue = {c.clearValue[0], c.clearValue[1], c.clearValue[2], c.clearValue[3]};

@@ -65,6 +65,7 @@ struct ShaderModuleDesc {
     std::string entryPoint = "main";
     std::vector<uint32_t> spirv; // OpenGL: cross-compiled to GLSL 430
     std::string wgsl;            // WebGPU: produced at build time (Naga) from the same GLSL
+    std::string glslEs;          // WebGL 2: produced at build time (SPIRV-Cross), GLSL ES 3.00
     std::string label;
 };
 

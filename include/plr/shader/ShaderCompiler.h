@@ -31,15 +31,24 @@ CompileResult compileGlslFile(const std::filesystem::path& path,
 
 /// A texture and sampler that the shader combines (`sampler3D(tex, smp)`). GLSL has combined
 /// samplers only, so the OpenGL backend binds the sampler object to the texture unit.
+/// Texels fetched without a sampler (`texelFetch(texture2D, ...)`).
+constexpr uint32_t kNoSampler = 0xffffffffu;
+
 struct SamplerPair {
     uint32_t textureBinding = 0; // flat binding index; also the texture unit
-    uint32_t samplerBinding = 0; // flat binding index of the Sampler entry
+    uint32_t samplerBinding = 0; // flat binding index of the Sampler entry, or kNoSampler
 };
 
 /// Cross-compiles SPIR-V to GLSL 430 core for the OpenGL backend. Bindings are flattened to
 /// `set * 16 + binding` (rhi::flatBindingIndex). Returns false and fills `error` on failure.
 bool spirvToGlsl430(const std::vector<uint32_t>& spirv, std::string& glsl, std::string& error,
                     std::vector<SamplerPair>* samplerPairs = nullptr);
+
+/// Cross-compiles SPIR-V of a vertex or fragment shader to GLSL ES 3.00 for the WebGL 2 backend.
+/// That language has no layout(binding), so the names carry it: uniform blocks are called
+/// `plr_ub_<flat>`, combined samplers `plr_tex_<flat texture>_<flat sampler>` (the last part is
+/// `none` for kNoSampler). Fails for compute shaders and storage buffers, which it lacks.
+bool spirvToGlslEs300(const std::vector<uint32_t>& spirv, std::string& glsl, std::string& error);
 
 struct BlockMember {
     std::string name;

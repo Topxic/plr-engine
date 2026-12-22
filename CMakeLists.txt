@@ -78,7 +78,7 @@ if(PLR_BUILD_OPENGL AND NOT EMSCRIPTEN)
 endif()
 
 if(EMSCRIPTEN)
-    # WebGPU via Dawn's emdawnwebgpu port, window/input via emscripten's GLFW port.
+    # WebGPU via Dawn's emdawnwebgpu port with WebGL 2 as the fallback, window/input via emscripten's GLFW port.
     find_package(imgui REQUIRED)
     get_target_property(_imgui_inc imgui::imgui INTERFACE_INCLUDE_DIRECTORIES)
     list(GET _imgui_inc 0 _imgui_inc)
@@ -86,17 +86,20 @@ if(EMSCRIPTEN)
     target_sources(plr PRIVATE
         ${IMGUI_BINDINGS_DIR}/imgui_impl_glfw.cpp
         ${IMGUI_BINDINGS_DIR}/imgui_impl_wgpu.cpp
+        ${IMGUI_BINDINGS_DIR}/imgui_impl_opengl3.cpp # for WebGL 2
         src/ui/Gui.cpp
         src/ui/FileDialog.cpp
         src/rhi/webgpu/WebGPUDevice.cpp
+        src/rhi/webgl/WebGL2Device.cpp
         src/platform/web/WebPlatform.cpp)
     target_include_directories(plr PRIVATE ${IMGUI_BINDINGS_DIR})
     target_link_libraries(plr PUBLIC imgui::imgui)
     # WebGPU clip space has depth 0..1, unlike OpenGL's -1..1
     target_compile_definitions(plr PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE IMGUI_IMPL_WEBGPU_BACKEND_DAWN)
+    target_compile_definitions(plr PRIVATE IMGUI_IMPL_OPENGL_ES3)
     target_compile_options(plr PUBLIC --use-port=emdawnwebgpu --use-port=contrib.glfw3)
     target_link_options(plr PUBLIC --use-port=emdawnwebgpu --use-port=contrib.glfw3
-        -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB)
+        -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB)
 endif()
 
 if(EMSCRIPTEN OR PLR_BUILD_OPENGL)

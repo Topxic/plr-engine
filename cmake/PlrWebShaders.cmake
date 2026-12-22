@@ -1,9 +1,10 @@
 # plr_add_web_shaders(<target> MOUNT <vfs dir> OUT <dir> SRC <dir> [INCLUDES <dirs>...] FILES <names...>)
 #
 # Web builds ship no shader compiler: every shader is compiled at build time with plr-shaderc
-# (GLSL -> SPIR-V + block reflection JSON) and Naga (SPIR-V -> WGSL), and the results are preloaded
+# (GLSL -> SPIR-V + block reflection JSON, and GLSL ES for WebGL 2) and Naga (SPIR-V -> WGSL), and
+# the results are preloaded
 # into the wasm virtual file system at MOUNT, next to the path the app passes to
-# ReloadableShader (<shader>.wgsl / <shader>.json).
+# ReloadableShader (<shader>.wgsl / <shader>.essl / <shader>.json).
 #
 # Tools are looked up in this order: -DPLR_SHADERC / -DPLR_NAGA, then the environment
 # (NAGA_HOME/bin), then a desktop build of the engine (build/desktop-release/tools/shaderc).
@@ -37,16 +38,20 @@ function(plr_add_web_shaders target)
     foreach(name IN LISTS A_FILES)
         set(base ${A_OUT}/${name})
         get_filename_component(base_dir ${base} DIRECTORY)
+        set(essl)
+        if(NOT name MATCHES "\\.comp$") # WebGL 2 has no compute shaders
+            set(essl ${base}.essl)
+        endif()
         add_custom_command(
-            OUTPUT ${base}.wgsl ${base}.json
+            OUTPUT ${base}.wgsl ${base}.json ${essl}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${base_dir}
             COMMAND ${PLR_SHADERC} ${A_SRC}/${name} ${include_args} -o ${base}
             # Shaders are written for OpenGL clip space (y up), which is also WebGPU's.
             COMMAND ${PLR_NAGA} --keep-coordinate-space ${base}.spv ${base}.wgsl
-            DEPENDS ${A_SRC}/${name} ${deps}
+            DEPENDS ${A_SRC}/${name} ${deps} ${PLR_SHADERC}
             COMMENT "Compiling ${name} to WGSL"
             VERBATIM)
-        list(APPEND outputs ${base}.wgsl ${base}.json)
+        list(APPEND outputs ${base}.wgsl ${base}.json ${essl})
     endforeach()
     add_custom_target(${target}_shaders DEPENDS ${outputs})
     add_dependencies(${target} ${target}_shaders)

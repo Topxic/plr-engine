@@ -117,3 +117,69 @@ void main() { o = vec4(loose); }
 
     fs::remove_all(dir);
 }
+
+TEST_CASE("GLSL ES 3.00 for WebGL 2 carries bindings in its names") {
+    const char* vert = R"(#version 450
+layout(location = 0) in vec2 pos;
+layout(location = 0) out vec2 tc;
+void main() { tc = pos; gl_Position = vec4(pos, 0.5, 1.0); }
+)";
+    const char* frag = R"(#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+layout(std140, set = 0, binding = 2) uniform Params { vec4 color; int n; };
+layout(set = 1, binding = 1) uniform texture3D volume;
+layout(set = 1, binding = 3) uniform sampler smp;
+layout(set = 0, binding = 4) uniform texture2D data;
+layout(location = 0) in vec2 tc;
+layout(location = 0) out vec4 outColor;
+void main() {
+    outColor = color * float(n) + textureLod(sampler3D(volume, smp), vec3(tc, 0.5), 0.0) +
+               texelFetch(data, ivec2(gl_FragCoord.xy), 0);
+}
+)";
+    std::string glsl, err;
+    auto v = shader::compileGlsl(rhi::ShaderStage::Vertex, vert, "a.vert");
+    INFO(v.log);
+    REQUIRE(v.ok);
+    REQUIRE(shader::spirvToGlslEs300(v.spirv, glsl, err));
+    INFO(glsl);
+    CHECK(glsl.find("#version 300 es") != std::string::npos);
+    CHECK(glsl.find("vec2 plr_v0") != std::string::npos);
+    CHECK(glsl.find("2.0 * gl_Position.z - gl_Position.w") != std::string::npos); // depth 0..1
+
+    auto f = shader::compileGlsl(rhi::ShaderStage::Fragment, frag, "a.frag");
+    INFO(f.log);
+    REQUIRE(f.ok);
+    REQUIRE_MESSAGE(shader::spirvToGlslEs300(f.spirv, glsl, err), err);
+    CHECK(glsl.find("uniform plr_ub_2") != std::string::npos);
+    CHECK(glsl.find("sampler3D plr_tex_17_19") != std::string::npos);
+    CHECK(glsl.find("sampler2D plr_tex_4_none") != std::string::npos);
+    CHECK(glsl.find("in vec2 plr_v0") != std::string::npos);
+
+    // The desktop backend gets the same shader, with a pair that has no sampler.
+    std::vector<shader::SamplerPair> pairs;
+    REQUIRE(shader::spirvToGlsl430(f.spirv, glsl, err, &pairs));
+    REQUIRE(pairs.size() == 2);
+    CHECK((pairs[0].samplerBinding == shader::kNoSampler || pairs[1].samplerBinding == shader::kNoSampler));
+
+    // Blocks that are declared but not used would have to be bound all the same.
+    auto u = shader::compileGlsl(rhi::ShaderStage::Fragment, R"(#version 450
+layout(std140, set = 0, binding = 0) uniform Unused { vec4 a; };
+layout(std140, set = 0, binding = 1) uniform Used { vec4 b; };
+layout(location = 0) out vec4 color;
+void main() { color = b; }
+)", "u.frag");
+    REQUIRE(u.ok);
+    REQUIRE(shader::spirvToGlslEs300(u.spirv, glsl, err));
+    CHECK(glsl.find("plr_ub_0") == std::string::npos);
+    CHECK(glsl.find("plr_ub_1") != std::string::npos);
+
+    auto c = shader::compileGlsl(rhi::ShaderStage::Compute, R"(#version 450
+layout(local_size_x = 1) in;
+layout(std430, set = 0, binding = 0) buffer B { float x[]; };
+void main() { x[0] = 1.0; }
+)", "a.comp");
+    REQUIRE(c.ok);
+    CHECK(!shader::spirvToGlslEs300(c.spirv, glsl, err));
+    CHECK(err.find("compute") != std::string::npos);
+}

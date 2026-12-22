@@ -131,5 +131,6 @@ private:
 int main() {
     platform::AppConfig config;
     config.title = "plr: first app";
+    config.requiresCompute = true;
     return platform::run(config, std::make_unique<FirstApp>());
 }

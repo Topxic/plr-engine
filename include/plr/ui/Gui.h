@@ -14,7 +14,8 @@ namespace plr::ui {
 /// through. Called by the platform every frame before App::onGui.
 void dockspace();
 
-/// True on a phone-sized window or canvas (shorter side below 500 pixels). The scene then fills
+/// True on a phone-sized window or canvas (shorter side below 500 pixels), and at any size on a
+/// device that has only a touch screen (setTouchDevice). The scene then fills
 /// everything, and all panels become foldable sections of one "Settings" window, which is closed
 /// at first and opens from a button: from below in portrait, at the side in landscape.
 bool compact();
@@ -33,7 +34,8 @@ bool propertyPanel(const char* title, core::PropertySystem& properties,
                    glm::vec2 firstUsePos = {10, 10}, glm::vec2 firstUseSize = {310, 180},
                    const std::function<void()>& extra = {});
 
-/// Positions the next window on first use, relative to the main viewport's work area.
+/// Positions the next window on first use, relative to the main viewport's work area. In web builds
+/// again whenever the canvas has changed size.
 void placeNextWindow(glm::vec2 pos, glm::vec2 size);
 
 /// Shows `texture` in a dockable window (fixed in web builds, full frame when compact()). Returns
@@ -47,6 +49,12 @@ glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture);
 glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture);
 void endSceneViewport();
 
+/// Shows a rendered texture as an ImGui image, the right way up on every backend.
+void image(const rhi::Texture& texture, glm::vec2 size);
+/// For platforms: whether the first row of a rendered texture is its bottom (OpenGL, WebGL) or its
+/// top (WebGPU).
+void setTexturesBottomUp(bool bottomUp);
+
 /// How to move the camera, shown over the scene for the first seconds. `touch` is shown when the
 /// app is used with fingers or compact().
 void setSceneHint(std::string mouse, std::string touch);
@@ -58,6 +66,8 @@ bool sceneHovered();
 /// that fingers are used. Call between ImGui::NewFrame and App::onGui.
 void touchScroll(float pixels);
 void setTouchInput(bool active);
+/// For platforms: the device has no mouse, only a touch screen (a phone or tablet).
+void setTouchDevice(bool only);
 
 enum class GizmoOp { Translate, Rotate, Scale, Universal };
 enum class GizmoSpace { Local, World };
