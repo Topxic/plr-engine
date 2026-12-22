@@ -3,8 +3,21 @@
 `shell.html` is the page Emscripten wraps around every web build of the engine (`--shell-file`),
 for the examples here and for the showcases. Other pages embed those builds, most notably the
 portfolio site, which loads each demo's page in a same-origin `<iframe>`. This file is the contract
-such a page can rely on. The current version is **1**, stated in the page as
-`<meta name="plr-shell" content="1">` so an embedding site can check it.
+such a page can rely on. The current version is **2**, stated in the page as
+`<meta name="plr-shell" content="2">` so an embedding site can check it.
+
+## Contract, version 2
+
+Everything in version 1 below holds, with these changes:
+
+| Part | Guarantee |
+| --- | --- |
+| Marker | `<meta name="plr-shell" content="2">`. |
+| Messages | The page reports to its parent with `postMessage`, for the parent's own origin only: `{source: 'plr', state: 'ready'}` once the first frame has been drawn, or `{source: 'plr', state: 'failed', reason}` when the demo cannot start or has crashed. `reason` is `'unsupported'` without WebGPU, otherwise a technical text for the console. At most one of each is sent; nothing follows "failed". |
+| `#status` | Also shows the error text when the demo aborts, or when one of its scripts cannot be loaded. |
+| Touch | The app handles touches on the canvas itself (one finger turns the camera, two zoom), so a finger on the demo never scrolls the page around it. |
+| Wheel | Apps with `AppConfig::captureWheel = false` leave the wheel over the scene to the page around them. |
+| Small canvas | Below 500 pixels on the shorter side the scene fills the canvas and all panels move into one window behind a "Settings" button in the bottom right corner. |
 
 ## Contract, version 1
 

@@ -5,6 +5,7 @@
 #include "../../rhi/webgpu/WebGPUDevice.h"
 
 #include "plr/platform/App.h"
+#include "plr/platform/Touch.h"
 #include "plr/ui/Gui.h"
 
 #include <emscripten/emscripten.h>
@@ -14,12 +15,44 @@
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_wgpu.h>
 
+#include <algorithm>
+#include <cfloat>
 #include <cstdio>
+#include <span>
 #include <vector>
 
 namespace plr::rhi::webgpu {
 void uncapturedErrorCallback(WGPUDevice const*, WGPUErrorType, WGPUStringView, void*, void*);
 }
+
+// clang-format off
+/// The GLFW port turns the first finger into the left mouse button, which would press buttons
+/// when scrolling a panel and never turn the camera. These listeners come first and keep the
+/// touches from it; TouchGestures decides what they mean.
+EM_JS(void, plr_js_listen_for_touches, (const char* selector), {
+    const canvas = document.querySelector(UTF8ToString(selector));
+    const listener = (e) => {
+        if (e.target !== canvas) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.type === 'touchstart') canvas.focus({preventScroll: true});
+        const box = canvas.getBoundingClientRect();
+        const x = (touch) => touch ? touch.clientX - box.left : 0;
+        const y = (touch) => touch ? touch.clientY - box.top : 0;
+        const down = e.targetTouches;
+        _plr_web_touches(down.length, x(down[0]), y(down[0]), x(down[1]), y(down[1]));
+    };
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
+        window.addEventListener(type, listener, {capture: true, passive: false});
+})
+
+/// Lets the page around the demo have the wheel, except over panels.
+EM_JS(void, plr_js_leave_wheel_to_page, (), {
+    window.addEventListener('wheel', (e) => {
+        if (!_plr_web_wants_wheel()) e.stopImmediatePropagation();
+    }, {capture: true, passive: true});
+})
+// clang-format on
 
 namespace plr::platform {
 namespace {
@@ -37,12 +70,52 @@ struct Web {
     WindowState input;
     int fbw = 0, fbh = 0;
     double last = 0;
+    TouchGestures touch;
+    bool touching = false;           // fingers are in use, not the mouse
+    bool touchPressed = false;       // the left button as the gestures last set it
+    glm::dvec2 mouse{0};             // last mouse position, to notice when the mouse is used again
+    bool reported = false;           // told the page that the first frame is on screen
 };
 Web* g = nullptr;
 
 void fail(const char* what) {
     std::fprintf(stderr, "[plr:web] %s\n", what);
     EM_ASM({ document.title = 'WebGPU unavailable'; });
+    EM_ASM({ globalThis.plrFailed?.(UTF8ToString($0)); }, what);
+}
+
+/// Gives this frame's gestures to ImGui and the app. Between ImGui_ImplGlfw_NewFrame (which
+/// reports the mouse) and ImGui::NewFrame; returns how far a panel is to be scrolled after it.
+float applyTouches(Web& w, float dt) {
+    glm::dvec2 mouse;
+    glfwGetCursorPos(w.window, &mouse.x, &mouse.y);
+    if (mouse != w.mouse && !w.touchPressed) w.touching = false;
+    w.mouse = mouse;
+
+    const auto t = w.touch.update(dt, [](glm::vec2) {
+        if (ui::gizmoCapturingMouse()) return TouchTarget::Handle;
+        return ui::sceneHovered() ? TouchTarget::Scene : TouchTarget::Panel;
+    });
+    ui::setTouchInput(w.touching);
+    if (!w.touching) return 0;
+
+    ImGuiIO& io = ImGui::GetIO();
+    InputState& input = w.input.input;
+    io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+    if (t.hasPointer) {
+        io.AddMousePosEvent(t.pointer.x, t.pointer.y);
+        input.setMousePosition(t.pointer.x, t.pointer.y);
+    } else {
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    }
+    if (t.pressed != w.touchPressed) {
+        w.touchPressed = t.pressed;
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, t.pressed);
+        if (!t.pressed || !io.WantCaptureMouse) input.setMouseButton(MouseButton::Left, t.pressed);
+    }
+    input.addTouchDrag(t.drag.x, t.drag.y);
+    input.addTouchZoom(t.zoom);
+    return t.scroll;
 }
 
 void frame(void*) {
@@ -61,11 +134,13 @@ void frame(void*) {
 
     ImGui_ImplWGPU_NewFrame();
     ImGui_ImplGlfw_NewFrame();
+    const double now = glfwGetTime();
+    const float scroll = applyTouches(w, float(now - w.last));
     ImGui::NewFrame();
+    ui::touchScroll(scroll);
     ui::dockspace();
     w.app->onGui();
 
-    const double now = glfwGetTime();
     w.app->onUpdate(float(now - w.last), w.input.input);
     w.last = now;
 
@@ -101,6 +176,10 @@ void frame(void*) {
         wgpuCommandEncoderRelease(enc);
     }
     w.input.input.endFrame();
+    if (!w.reported) {
+        w.reported = true;
+        EM_ASM({ globalThis.plrReady?.(); });
+    }
 }
 
 void start() {
@@ -109,7 +188,7 @@ void start() {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; // no docking: the scene stays put
     ImGui::GetIO().IniFilename = nullptr; // no imgui.ini in the browser
     ImGui::StyleColorsDark();
     installInputCallbacks(w.window, w.input); // before ImGui, so it chains these
@@ -175,6 +254,18 @@ void onAdapter(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUStringV
 
 } // namespace
 
+extern "C" {
+/// Called by the listeners above: how many fingers are down, and where the first two are.
+EMSCRIPTEN_KEEPALIVE void plr_web_touches(int count, float ax, float ay, float bx, float by) {
+    const glm::vec2 fingers[] = {{ax, ay}, {bx, by}};
+    g->touching = true;
+    g->touch.setTouches(std::span(fingers, size_t(std::clamp(count, 0, 2))));
+}
+EMSCRIPTEN_KEEPALIVE int plr_web_wants_wheel() {
+    return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse;
+}
+}
+
 int run(const AppConfig& config, std::unique_ptr<App> app) {
     g = new Web;
     g->config = config;
@@ -185,6 +276,8 @@ int run(const AppConfig& config, std::unique_ptr<App> app) {
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     g->window = glfwCreateWindow(int(config.width), int(config.height), config.title.c_str(), nullptr, nullptr);
     if (!g->window) return 1;
+    plr_js_listen_for_touches(config.canvasSelector.c_str());
+    if (!config.captureWheel) plr_js_leave_wheel_to_page();
     emscripten_glfw_make_canvas_resizable(g->window, "window", nullptr); // follow the page size
 
     g->instance = wgpuCreateInstance(nullptr);

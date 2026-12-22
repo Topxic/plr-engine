@@ -17,6 +17,9 @@ struct AppConfig {
     uint32_t width = 1280, height = 720;
     /// Web: CSS selector of the canvas element. Ignored on desktop.
     std::string canvasSelector = "#canvas";
+    /// Web: whether the wheel over the scene belongs to the app. Apps that do not use it should say
+    /// false, so that it scrolls the page around the demo. Panels always get the wheel.
+    bool captureWheel = true;
 };
 
 /// Application interface; each platform owns the main loop (plan §5.3), so app code never
