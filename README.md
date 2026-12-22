@@ -19,6 +19,8 @@ WebGPU (Emscripten + emdawnwebgpu) or, where there is none, WebGL 2. The design 
   and GLSL ES 3.00
 - Core: perspective/orthographic camera, free-fly and orbit controls, `PropertySystem` (JSON
   presets, std140 shader-block output validated against reflection)
+- Quality presets: `core::QualityPresets` (JSON, low / medium / high) and `platform::suggestQuality`,
+  which picks one by the name of the GPU; see [Quality presets](#quality-presets)
 - UI (`plr/ui`): ImGui docking, property panels, dockable scene viewport, ImGuizmo gizmos, file dialog
 - Phones: the scene fills the screen, `ui::beginPanel` / `propertyPanel` panels share one "Settings"
   window, one finger turns the camera and two zoom (`plr/platform/Touch.h`)
@@ -140,6 +142,16 @@ cmake --preset web-release && cmake --build --preset web-release
 Serve `build/web-release/examples/` over HTTP and open `viewer.html`. It uses WebGPU, or WebGL 2
 in a browser without it or with `?backend=webgl2` in the address.
 `web-debug` reuses the Release dependencies.
+
+### Quality presets
+
+`core::QualityPresets` holds what an app changes between low, medium and high: values for some of its
+`PropertySystem` properties and the scale of its render target. `platform::suggestQuality(
+platform::detectHardware(device))` says which one to start with. It goes by the GPU's name, since
+browsers tell nothing about speed or memory; the rules and examples for each maker are in
+`src/platform/Hardware.cpp` and `tests/core_tests.cpp`. `platform::requestedQuality()` is what the
+user asks for instead: `PLR_QUALITY=low|medium|high` on the desktop, `?quality=` in the address on the web.
+The showcases put this together in `common/QualityControl.h`.
 
 ### Writing shaders that work on both backends
 
