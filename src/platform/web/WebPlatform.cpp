@@ -243,6 +243,7 @@ void start() {
 
 void startWebGL2() {
     auto& w = *g;
+    if (w.config.requiresCompute) return fail("unsupported");
     EmscriptenWebGLContextAttributes attributes;
     emscripten_webgl_init_context_attributes(&attributes);
     attributes.majorVersion = 2;

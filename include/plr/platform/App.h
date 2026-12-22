@@ -20,6 +20,9 @@ struct AppConfig {
     /// Web: whether the wheel over the scene belongs to the app. Apps that do not use it should say
     /// false, so that it scrolls the page around the demo. Panels always get the wheel.
     bool captureWheel = true;
+    /// Web: apps that cannot work without compute shaders (rhi::Features::compute) say true. Where
+    /// the browser has no WebGPU they report that instead of starting on WebGL 2.
+    bool requiresCompute = false;
 };
 
 /// Application interface; each platform owns the main loop (plan §5.3), so app code never
