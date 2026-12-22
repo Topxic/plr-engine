@@ -27,6 +27,10 @@ struct Property {
     /// Scalar bounds applied to every component (the preset JSON format).
     std::optional<double> min, max;
     PropertyRole role = PropertyRole::Default;
+    /// Text shown in the user interface; empty = the name.
+    std::string label = {};
+    /// Expert setting: panels show it folded away under "Advanced".
+    bool advanced = false;
 };
 
 /// Single source of parameters (plan §5.5): feeds the ImGui panel, the HTML controls and the
@@ -36,7 +40,8 @@ public:
     PropertySystem() = default;
     explicit PropertySystem(std::vector<Property> properties);
 
-    /// Preset format: array of {name, type, default, [value], min|"n/a", max|"n/a", role}.
+    /// Preset format: array of {name, type, default, [value], min|"n/a", max|"n/a", role, [label],
+    /// [advanced]}.
     /// Throws std::runtime_error on malformed input.
     static PropertySystem fromJsonString(const std::string& json);
     static PropertySystem fromJsonFile(const std::string& path);

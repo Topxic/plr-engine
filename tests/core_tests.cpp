@@ -47,6 +47,16 @@ TEST_CASE("PropertySystem loads presets, clamps, round-trips through JSON") {
     CHECK(fresh.get<int>("totalIterations") == 7);
 }
 
+TEST_CASE("PropertySystem keeps labels and the advanced flag") {
+    auto props = PropertySystem::fromJsonString(R"([
+        {"name": "dt", "type": "float", "default": 0.1, "label": "Speed", "advanced": true},
+        {"name": "plain", "type": "bool", "default": false}])");
+    CHECK((props.all()[0].label == "Speed" && props.all()[0].advanced));
+    CHECK((props.all()[1].label.empty() && !props.all()[1].advanced));
+    auto copy = PropertySystem::fromJsonString(props.toJsonString());
+    CHECK((copy.all()[0].label == "Speed" && copy.all()[0].advanced));
+}
+
 TEST_CASE("PropertySystem writes std140 blocks checked against reflection") {
     // std140 packing against a reflected block: float a @0, vec3 b @16, int c @28, uint d @32
     shader::BlockInfo block;
