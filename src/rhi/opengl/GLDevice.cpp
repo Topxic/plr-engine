@@ -5,6 +5,7 @@
 #include <GL/glew.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 #include <unordered_map>
@@ -100,6 +101,9 @@ struct GLTexture final : Texture {
             glTextureStorage3D(id, desc.mipLevels, fi.internal, desc.width, desc.height, desc.depth);
         else
             glTextureStorage2D(id, desc.mipLevels, fi.internal, desc.width, desc.height);
+        // For texel fetches without a sampler object.
+        glTextureParameteri(id, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTextureParameteri(id, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }
     ~GLTexture() override { glDeleteTextures(1, &id); }
     const TextureDesc& desc() const override { return d; }
@@ -210,7 +214,9 @@ const std::vector<shader::SamplerPair>* g_currentPairs = nullptr;
 
 void applySamplerPairs() {
     if (!g_currentPairs) return;
-    for (const auto& p : *g_currentPairs) glBindSampler(p.textureBinding, g_boundSamplers[p.samplerBinding]);
+    for (const auto& p : *g_currentPairs)
+        glBindSampler(p.textureBinding,
+                      p.samplerBinding == shader::kNoSampler ? 0 : g_boundSamplers[p.samplerBinding]);
 }
 
 /// Applies a bind group using the flat `group * 16 + binding` scheme.
@@ -285,9 +291,14 @@ struct GLRenderPass final : RenderPass {
         if (!desc.colorAttachments.empty() && desc.colorAttachments[0].target) {
             glCreateFramebuffers(1, &fbo);
             GLuint i = 0;
-            for (const auto& c : desc.colorAttachments)
-                glNamedFramebufferTexture(fbo, GL_COLOR_ATTACHMENT0 + i++,
-                                          static_cast<GLTexture*>(c.target)->id, 0);
+            for (const auto& c : desc.colorAttachments) {
+                const auto& t = *static_cast<GLTexture*>(c.target);
+                if (t.target == GL_TEXTURE_3D)
+                    glNamedFramebufferTextureLayer(fbo, GL_COLOR_ATTACHMENT0 + i++, t.id, 0,
+                                                   GLint(c.depthSlice));
+                else
+                    glNamedFramebufferTexture(fbo, GL_COLOR_ATTACHMENT0 + i++, t.id, 0);
+            }
             if (desc.depth)
                 glNamedFramebufferTexture(fbo, GL_DEPTH_ATTACHMENT,
                                           static_cast<GLTexture*>(desc.depth)->id, 0);
@@ -404,7 +415,11 @@ public:
         limits_.maxTextureDimension2D = static_cast<uint32_t>(v);
         glGetIntegerv(GL_MAX_3D_TEXTURE_SIZE, &v);
         limits_.maxTextureDimension3D = static_cast<uint32_t>(v);
+        glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE, &v);
+        limits_.maxUniformBufferBindingSize = static_cast<uint32_t>(v);
         features_.float32Filterable = true;
+        const char* noCompute = std::getenv("PLR_NO_COMPUTE");
+        features_.compute = !(noCompute && *noCompute);
     }
 
     Backend backend() const override { return Backend::OpenGL; }

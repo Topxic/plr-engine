@@ -25,6 +25,7 @@ struct ColorAttachment {
     Texture* target = nullptr; // nullptr = surface's current texture
     LoadOp loadOp = LoadOp::Clear;
     std::array<float, 4> clearValue{0, 0, 0, 1};
+    uint32_t depthSlice = 0; // which slice of a 3D texture to render into
 };
 
 struct RenderPassDesc {
