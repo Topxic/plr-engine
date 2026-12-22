@@ -123,7 +123,7 @@ void drawHint() {
     const double left = hint.shownAt + kHintTime - now;
     if (left <= 0) return;
     const float alpha = float(std::min(left / kHintFade, 1.0));
-    const float wrap = std::max(scene.imageSize.x - 60.f, 50.f);
+    const float wrap = std::max(scene.imageSize.x - 130.f, 50.f); // room for a close button in a corner
     const ImVec2 size = ImGui::CalcTextSize(text.c_str(), nullptr, false, wrap);
     const ImVec2 at(scene.imageMin.x + (scene.imageSize.x - size.x) / 2, scene.imageMin.y + 20);
     scene.drawList->AddRectFilled({at.x - 12, at.y - 8}, {at.x + size.x + 12, at.y + size.y + 8},
