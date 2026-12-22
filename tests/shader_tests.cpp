@@ -162,6 +162,18 @@ void main() {
     REQUIRE(pairs.size() == 2);
     CHECK((pairs[0].samplerBinding == shader::kNoSampler || pairs[1].samplerBinding == shader::kNoSampler));
 
+    // Blocks that are declared but not used would have to be bound all the same.
+    auto u = shader::compileGlsl(rhi::ShaderStage::Fragment, R"(#version 450
+layout(std140, set = 0, binding = 0) uniform Unused { vec4 a; };
+layout(std140, set = 0, binding = 1) uniform Used { vec4 b; };
+layout(location = 0) out vec4 color;
+void main() { color = b; }
+)", "u.frag");
+    REQUIRE(u.ok);
+    REQUIRE(shader::spirvToGlslEs300(u.spirv, glsl, err));
+    CHECK(glsl.find("plr_ub_0") == std::string::npos);
+    CHECK(glsl.find("plr_ub_1") != std::string::npos);
+
     auto c = shader::compileGlsl(rhi::ShaderStage::Compute, R"(#version 450
 layout(local_size_x = 1) in;
 layout(std430, set = 0, binding = 0) buffer B { float x[]; };

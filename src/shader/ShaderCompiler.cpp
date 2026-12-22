@@ -222,6 +222,13 @@ bool spirvToGlslEs300(const std::vector<uint32_t>& spirv, std::string& glsl, std
         opts.fragment.default_int_precision = spirv_cross::CompilerGLSL::Options::Highp;
         compiler.set_common_options(opts);
 
+        // A block that the shader declares (in a shared header, say) but does not use must not be in
+        // the result: WebGL counts every std140 block as used and refuses to draw while one is unbound.
+        auto active = compiler.get_active_interface_variables();
+        for (const auto* list : {&res.stage_inputs, &res.stage_outputs})
+            for (const auto& r : *list) active.insert(r.id);
+        compiler.set_enabled_interface_variables(std::move(active));
+
         auto flat = [&](spirv_cross::ID id) {
             return rhi::flatBindingIndex(compiler.get_decoration(id, spv::DecorationDescriptorSet),
                                          compiler.get_decoration(id, spv::DecorationBinding));
