@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Version of the embedding contract in web/README.md. Bump it when that contract changes. -->
-<meta name="plr-shell" content="2">
+<meta name="plr-shell" content="3">
 <title>plr-engine</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0f0f12; color: #cfd2d8; font: 14px system-ui, sans-serif; }
@@ -26,13 +26,15 @@
     if (parent !== window) parent.postMessage({ source: 'plr', state, reason }, location.origin);
   }
   function plrReady() { report('ready'); }
-  function plrFailed(reason, text = 'Something went wrong. See the console.') {
+  function plrFailed(reason) {
     status.hidden = false;
-    status.textContent = text;
+    status.textContent = reason === 'unsupported'
+      ? 'This demo needs WebGPU or WebGL 2, and your browser provides neither. Try a recent Chrome, Edge or Safari.'
+      : 'Something went wrong. See the console.';
     report('failed', reason);
   }
-  if (!navigator.gpu) {
-    plrFailed('unsupported', 'This demo needs WebGPU, which your browser does not provide. Try a recent Chrome, Edge or Safari.');
+  if (!navigator.gpu && !window.WebGL2RenderingContext) {
+    plrFailed('unsupported');
   } else {
     var Module = {
       canvas: document.getElementById('canvas'),

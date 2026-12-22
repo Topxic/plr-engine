@@ -1,4 +1,4 @@
-// Runs the WebGPU tests page in headless Chromium on SwiftShader's WebGPU adapter.
+// Runs the backend tests page in headless Chromium on SwiftShader, on WebGPU and on WebGL 2.
 // Usage: node run.mjs [build dir]   (default ../../build/web-tests/tests/web)
 // Exit code 0 when every test passed, 1 on a failure, 2 when no WebGPU adapter is available.
 import { createServer } from 'node:http';
@@ -31,26 +31,42 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${server.address().port}/${page}`;
 
 // SwiftShader gives headless Chromium a software WebGPU adapter; no GPU or display is needed.
-const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader'] });
-let code = 1;
-try {
+// Without the Vulkan flags some Chromium versions lose the device on the first canvas frame.
+const browser = await chromium.launch({
+  args: [
+    '--enable-unsafe-webgpu',
+    '--use-webgpu-adapter=swiftshader',
+    '--enable-features=Vulkan',
+    '--use-vulkan=swiftshader',
+    '--use-angle=swiftshader',
+  ],
+});
+
+/** Exit code for one backend; `query` is added to the page's address. */
+async function run(name, query) {
   const tab = await browser.newPage();
   tab.on('console', (m) => console.log(`[page] ${m.text()}`));
   tab.on('pageerror', (e) => console.log(`[page error] ${e.message}`));
-  await tab.goto(url);
-  const adapter = await tab.evaluate(async () => !!(navigator.gpu && (await navigator.gpu.requestAdapter())));
+  await tab.goto(url + query);
+  const adapter = name !== 'WebGPU' || await tab.evaluate(async () => !!(navigator.gpu && (await navigator.gpu.requestAdapter())));
   if (!adapter) {
     console.error('No WebGPU adapter in this browser; tests not run.');
-    code = 2;
-  } else {
-    await tab.waitForFunction(() => globalThis.plrTestResult, null, { timeout: 60_000 });
-    const { failures } = await tab.evaluate(() => globalThis.plrTestResult);
-    for (const f of failures) console.error(`FAIL ${f}`);
-    console.log(failures.length ? `${failures.length} WebGPU test failure(s)` : 'WebGPU tests passed');
-    code = failures.length ? 1 : 0;
+    return 2;
   }
+  await tab.waitForFunction(() => globalThis.plrTestResult, null, { timeout: 60_000 });
+  const { failures } = await tab.evaluate(() => globalThis.plrTestResult);
+  for (const f of failures) console.error(`FAIL ${f}`);
+  console.log(failures.length ? `${failures.length} ${name} test failure(s)` : `${name} tests passed`);
+  await tab.close();
+  return failures.length ? 1 : 0;
+}
+
+let code = 1;
+try {
+  const webgpu = await run('WebGPU', '');
+  code = (await run('WebGL 2', '?backend=webgl2')) || webgpu;
 } catch (e) {
-  console.error(`WebGPU tests did not finish: ${e.message}`);
+  console.error(`The tests did not finish: ${e.message}`);
 } finally {
   await browser.close();
   server.close();

@@ -1,7 +1,9 @@
 // Web platform: emscripten's GLFW port provides the canvas, input and resize; WebGPU device
 // creation is asynchronous, so App::onInit runs from the device callback and the frame loop is
-// requestAnimationFrame (emscripten_set_main_loop_arg).
+// requestAnimationFrame (emscripten_set_main_loop_arg). Without a WebGPU device the app runs on
+// WebGL 2 instead; `?backend=webgl2` in the page's address asks for that directly.
 #include "../glfw/GlfwInput.h"
+#include "../../rhi/webgl/WebGL2Device.h"
 #include "../../rhi/webgpu/WebGPUDevice.h"
 
 #include "plr/platform/App.h"
@@ -9,10 +11,13 @@
 #include "plr/ui/Gui.h"
 
 #include <emscripten/emscripten.h>
+#include <emscripten/html5.h>
+#include <GLES3/gl3.h>
 #include <GLFW/emscripten_glfw3.h>
 
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
+#include <imgui_impl_opengl3.h>
 #include <imgui_impl_wgpu.h>
 
 #include <algorithm>
@@ -52,6 +57,18 @@ EM_JS(void, plr_js_leave_wheel_to_page, (), {
         if (!_plr_web_wants_wheel()) e.stopImmediatePropagation();
     }, {capture: true, passive: true});
 })
+
+/// Whether the page's address asks for WebGL 2.
+EM_JS(int, plr_js_wants_webgl2, (), {
+    return new URLSearchParams(location.search).get('backend') === 'webgl2' ? 1 : 0;
+})
+
+/// A lost WebGL context (the GPU was reset, or the browser needed it back) ends the app.
+EM_JS(void, plr_js_watch_context, (const char* selector), {
+    document.querySelector(UTF8ToString(selector)).addEventListener('webglcontextlost', () => {
+        globalThis.plrFailed?.('the WebGL context was lost');
+    });
+})
 // clang-format on
 
 namespace plr::platform {
@@ -66,7 +83,9 @@ struct Web {
     WGPUAdapter adapter = nullptr;
     WGPUDevice device = nullptr;
     WGPUTextureFormat format = WGPUTextureFormat_Undefined;
-    std::unique_ptr<rhi::webgpu::WebGPUDevice> rhi;
+    std::unique_ptr<rhi::webgpu::WebGPUDevice> webgpu; // one of these two
+    std::unique_ptr<rhi::Device> webgl;
+    rhi::Device& rhi() { return webgpu ? *webgpu : *webgl; }
     WindowState input;
     int fbw = 0, fbh = 0;
     double last = 0;
@@ -80,7 +99,7 @@ Web* g = nullptr;
 
 void fail(const char* what) {
     std::fprintf(stderr, "[plr:web] %s\n", what);
-    EM_ASM({ document.title = 'WebGPU unavailable'; });
+    EM_ASM({ document.title = 'Demo unavailable'; });
     EM_ASM({ globalThis.plrFailed?.(UTF8ToString($0)); }, what);
 }
 
@@ -118,6 +137,41 @@ float applyTouches(Web& w, float dt) {
     return t.scroll;
 }
 
+/// Clears the canvas; ImGui windows are drawn on top of whatever the app renders into it.
+void clearCanvas(Web& w) {
+    auto encoder = w.rhi().createCommandEncoder();
+    rhi::RenderPassDesc desc;
+    desc.colorAttachments = {{nullptr, rhi::LoadOp::Clear, {0.06f, 0.06f, 0.07f, 1.f}}};
+    encoder->beginRenderPass(desc)->end();
+    w.rhi().submit(*encoder);
+}
+
+void drawGui(Web& w) {
+    if (w.webgl) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        return;
+    }
+    WGPUCommandEncoderDescriptor ed = WGPU_COMMAND_ENCODER_DESCRIPTOR_INIT;
+    WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(w.device, &ed);
+    WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+    color.view = w.webgpu->surfaceView();
+    color.loadOp = WGPULoadOp_Load;
+    color.storeOp = WGPUStoreOp_Store;
+    WGPURenderPassDescriptor pd = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+    pd.colorAttachmentCount = 1;
+    pd.colorAttachments = &color;
+    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pd);
+    ImGui_ImplWGPU_RenderDrawData(ImGui::GetDrawData(), pass);
+    wgpuRenderPassEncoderEnd(pass);
+    wgpuRenderPassEncoderRelease(pass);
+    WGPUCommandBufferDescriptor cd = WGPU_COMMAND_BUFFER_DESCRIPTOR_INIT;
+    WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, &cd);
+    wgpuQueueSubmit(w.webgpu->nativeQueue(), 1, &cmd);
+    wgpuCommandBufferRelease(cmd);
+    wgpuCommandEncoderRelease(enc);
+}
+
 void frame(void*) {
     auto& w = *g;
     glfwPollEvents(); // emscripten GLFW applies pending canvas resizes (window resize, fullscreen) here
@@ -126,13 +180,17 @@ void frame(void*) {
     if (fbw <= 0 || fbh <= 0) return;
     if (fbw != w.fbw || fbh != w.fbh) {
         w.fbw = fbw, w.fbh = fbh;
-        w.rhi->configureSurface(uint32_t(fbw), uint32_t(fbh));
+        if (w.webgpu) w.webgpu->configureSurface(uint32_t(fbw), uint32_t(fbh));
+        else glViewport(0, 0, fbw, fbh);
         w.app->onResize(uint32_t(fbw), uint32_t(fbh));
     }
-    w.rhi->beginFrame();
-    if (!w.rhi->surfaceView()) return; // surface lost or not ready: skip this frame
-
-    ImGui_ImplWGPU_NewFrame();
+    if (w.webgpu) {
+        w.webgpu->beginFrame();
+        if (!w.webgpu->surfaceView()) return; // surface lost or not ready: skip this frame
+        ImGui_ImplWGPU_NewFrame();
+    } else {
+        ImGui_ImplOpenGL3_NewFrame();
+    }
     ImGui_ImplGlfw_NewFrame();
     const double now = glfwGetTime();
     const float scroll = applyTouches(w, float(now - w.last));
@@ -144,37 +202,12 @@ void frame(void*) {
     w.app->onUpdate(float(now - w.last), w.input.input);
     w.last = now;
 
-    {   // Clear the surface; ImGui windows are drawn on top of whatever the app renders into it.
-        auto encoder = w.rhi->createCommandEncoder();
-        rhi::RenderPassDesc desc;
-        desc.colorAttachments = {{nullptr, rhi::LoadOp::Clear, {0.06f, 0.06f, 0.07f, 1.f}}};
-        encoder->beginRenderPass(desc)->end();
-        w.rhi->submit(*encoder);
-    }
+    clearCanvas(w);
     w.app->onRender();
-    w.rhi->poll();
+    w.rhi().poll();
 
     ImGui::Render();
-    {
-        WGPUCommandEncoderDescriptor ed = WGPU_COMMAND_ENCODER_DESCRIPTOR_INIT;
-        WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(w.device, &ed);
-        WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
-        color.view = w.rhi->surfaceView();
-        color.loadOp = WGPULoadOp_Load;
-        color.storeOp = WGPUStoreOp_Store;
-        WGPURenderPassDescriptor pd = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
-        pd.colorAttachmentCount = 1;
-        pd.colorAttachments = &color;
-        WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(enc, &pd);
-        ImGui_ImplWGPU_RenderDrawData(ImGui::GetDrawData(), pass);
-        wgpuRenderPassEncoderEnd(pass);
-        wgpuRenderPassEncoderRelease(pass);
-        WGPUCommandBufferDescriptor cd = WGPU_COMMAND_BUFFER_DESCRIPTOR_INIT;
-        WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, &cd);
-        wgpuQueueSubmit(w.rhi->nativeQueue(), 1, &cmd);
-        wgpuCommandBufferRelease(cmd);
-        wgpuCommandEncoderRelease(enc);
-    }
+    drawGui(w);
     w.input.input.endFrame();
     if (!w.reported) {
         w.reported = true;
@@ -182,10 +215,9 @@ void frame(void*) {
     }
 }
 
+/// Once there is a device: ImGui, the app, and the frame loop.
 void start() {
     auto& w = *g;
-    w.rhi = rhi::webgpu::WebGPUDevice::create(w.instance, w.device, w.surface, w.format);
-
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; // no docking: the scene stays put
@@ -193,33 +225,75 @@ void start() {
     ImGui::StyleColorsDark();
     installInputCallbacks(w.window, w.input); // before ImGui, so it chains these
     ImGui_ImplGlfw_InitForOther(w.window, true);
-    ImGui_ImplWGPU_InitInfo info;
-    info.Device = w.device;
-    info.RenderTargetFormat = w.format;
-    ImGui_ImplWGPU_Init(&info);
+    if (w.webgpu) {
+        ImGui_ImplWGPU_InitInfo info;
+        info.Device = w.device;
+        info.RenderTargetFormat = w.format;
+        ImGui_ImplWGPU_Init(&info);
+    } else {
+        ImGui_ImplOpenGL3_Init("#version 300 es");
+    }
+    ui::setTexturesBottomUp(w.webgl != nullptr);
 
     w.input.app = w.app.get();
-    w.app->onInit(*w.rhi);
+    w.app->onInit(w.rhi());
     w.last = glfwGetTime();
     emscripten_set_main_loop_arg(frame, nullptr, 0, false);
+}
+
+void startWebGL2() {
+    auto& w = *g;
+    EmscriptenWebGLContextAttributes attributes;
+    emscripten_webgl_init_context_attributes(&attributes);
+    attributes.majorVersion = 2;
+    attributes.alpha = false;
+    attributes.depth = attributes.stencil = attributes.antialias = false; // apps render to textures
+    attributes.powerPreference = EM_WEBGL_POWER_PREFERENCE_HIGH_PERFORMANCE;
+    const char* canvas = w.config.canvasSelector.c_str();
+    const EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context = emscripten_webgl_create_context(canvas, &attributes);
+    // Apps without compute shaders keep their data in float textures, so rendering to those is a must.
+    if (context <= 0 || emscripten_webgl_make_context_current(context) != EMSCRIPTEN_RESULT_SUCCESS ||
+        !emscripten_webgl_enable_extension(context, "EXT_color_buffer_float"))
+        return fail("unsupported");
+    plr_js_watch_context(canvas);
+    std::printf("[plr:web] running on WebGL 2\n");
+    w.webgl = rhi::webgl::createDevice(emscripten_webgl_enable_extension(context, "OES_texture_float_linear"));
+    start();
 }
 
 void onDevice(WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView message, void*, void*) {
     if (status != WGPURequestDeviceStatus_Success) {
         std::fprintf(stderr, "[plr:web] device request failed: %.*s\n", int(message.length), message.data);
-        return fail("could not create a WebGPU device");
+        return startWebGL2();
     }
-    g->device = device;
+    auto& w = *g;
+    w.device = device;
+
+    // Only now: a canvas that has been given to WebGPU can no longer be used by WebGL.
+    WGPUEmscriptenSurfaceSourceCanvasHTMLSelector canvas = WGPU_EMSCRIPTEN_SURFACE_SOURCE_CANVAS_HTML_SELECTOR_INIT;
+    canvas.selector = WGPUStringView{w.config.canvasSelector.c_str(), WGPU_STRLEN};
+    WGPUSurfaceDescriptor sd = WGPU_SURFACE_DESCRIPTOR_INIT;
+    sd.nextInChain = &canvas.chain;
+    w.surface = wgpuInstanceCreateSurface(w.instance, &sd);
+
+    // Surface format: RGBA8 matches the pipelines the apps build for offscreen targets.
+    WGPUSurfaceCapabilities caps = WGPU_SURFACE_CAPABILITIES_INIT;
+    wgpuSurfaceGetCapabilities(w.surface, w.adapter, &caps);
+    w.format = caps.formatCount ? caps.formats[0] : WGPUTextureFormat_BGRA8Unorm;
+    for (size_t i = 0; i < caps.formatCount; ++i)
+        if (caps.formats[i] == WGPUTextureFormat_RGBA8Unorm) w.format = caps.formats[i];
+    wgpuSurfaceCapabilitiesFreeMembers(caps);
+
+    w.webgpu = rhi::webgpu::WebGPUDevice::create(w.instance, w.device, w.surface, w.format);
     start();
 }
 
 void onAdapter(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUStringView message, void*, void*) {
     if (status != WGPURequestAdapterStatus_Success) {
-        std::fprintf(stderr, "[plr:web] adapter request failed: %.*s\n", int(message.length), message.data);
-        return fail("no WebGPU adapter");
+        std::fprintf(stderr, "[plr:web] no WebGPU adapter: %.*s\n", int(message.length), message.data);
+        return startWebGL2();
     }
-    auto& w = *g;
-    w.adapter = adapter;
+    g->adapter = adapter;
 
     // Use what the adapter offers for the limits the showcases care about (big storage buffers).
     WGPULimits supported = WGPU_LIMITS_INIT;
@@ -232,14 +306,6 @@ void onAdapter(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUStringV
     std::vector<WGPUFeatureName> features;
     if (wgpuAdapterHasFeature(adapter, WGPUFeatureName_Float32Filterable))
         features.push_back(WGPUFeatureName_Float32Filterable);
-
-    // Surface format: RGBA8 matches the pipelines the apps build for offscreen targets.
-    WGPUSurfaceCapabilities caps = WGPU_SURFACE_CAPABILITIES_INIT;
-    wgpuSurfaceGetCapabilities(w.surface, adapter, &caps);
-    w.format = caps.formatCount ? caps.formats[0] : WGPUTextureFormat_BGRA8Unorm;
-    for (size_t i = 0; i < caps.formatCount; ++i)
-        if (caps.formats[i] == WGPUTextureFormat_RGBA8Unorm) w.format = caps.formats[i];
-    wgpuSurfaceCapabilitiesFreeMembers(caps);
 
     WGPUDeviceDescriptor dd = WGPU_DEVICE_DESCRIPTOR_INIT;
     dd.requiredLimits = &required;
@@ -280,15 +346,12 @@ int run(const AppConfig& config, std::unique_ptr<App> app) {
     if (!config.captureWheel) plr_js_leave_wheel_to_page();
     emscripten_glfw_make_canvas_resizable(g->window, "window", nullptr); // follow the page size
 
+    if (plr_js_wants_webgl2() || !EM_ASM_INT({ return navigator.gpu ? 1 : 0; })) {
+        startWebGL2();
+        return 0;
+    }
     g->instance = wgpuCreateInstance(nullptr);
-    WGPUEmscriptenSurfaceSourceCanvasHTMLSelector canvas = WGPU_EMSCRIPTEN_SURFACE_SOURCE_CANVAS_HTML_SELECTOR_INIT;
-    canvas.selector = WGPUStringView{config.canvasSelector.c_str(), WGPU_STRLEN};
-    WGPUSurfaceDescriptor sd = WGPU_SURFACE_DESCRIPTOR_INIT;
-    sd.nextInChain = &canvas.chain;
-    g->surface = wgpuInstanceCreateSurface(g->instance, &sd);
-
     WGPURequestAdapterOptions opts = WGPU_REQUEST_ADAPTER_OPTIONS_INIT;
-    opts.compatibleSurface = g->surface;
     WGPURequestAdapterCallbackInfo cb = WGPU_REQUEST_ADAPTER_CALLBACK_INFO_INIT;
     cb.mode = WGPUCallbackMode_AllowSpontaneous;
     cb.callback = &onAdapter;
