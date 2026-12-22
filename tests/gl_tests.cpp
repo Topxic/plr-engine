@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include "GLDevice.h"
+#include "plr/platform/Hardware.h"
 #include "plr/shader/ReloadableShader.h"
 #include "plr/testing/GoldenImage.h"
 
@@ -33,6 +34,13 @@ static Device* g_device = nullptr;
 
 template <size_t N> static std::vector<uint32_t> spirv(const uint32_t (&a)[N]) {
     return {a, a + N};
+}
+
+TEST_CASE("the device names its GPU") {
+    const auto hardware = plr::platform::detectHardware(*g_device);
+    CHECK_FALSE(hardware.gpu.empty());
+    if (hardware.gpu.find("llvmpipe") != std::string::npos)
+        CHECK((plr::platform::suggestQuality(hardware) == plr::core::Quality::Low));
 }
 
 TEST_CASE("offscreen triangle renders and reads back") {
