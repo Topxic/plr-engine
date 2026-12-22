@@ -47,6 +47,12 @@ glm::uvec2 sceneViewport(const char* title, const rhi::Texture& texture);
 glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture);
 void endSceneViewport();
 
+/// Shows a rendered texture as an ImGui image, the right way up on every backend.
+void image(const rhi::Texture& texture, glm::vec2 size);
+/// For platforms: whether the first row of a rendered texture is its bottom (OpenGL, WebGL) or its
+/// top (WebGPU).
+void setTexturesBottomUp(bool bottomUp);
+
 /// How to move the camera, shown over the scene for the first seconds. `touch` is shown when the
 /// app is used with fingers or compact().
 void setSceneHint(std::string mouse, std::string touch);

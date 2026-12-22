@@ -30,6 +30,7 @@ constexpr bool kPinnedScene = true; // a web page has no use for moving the scen
 #else
 constexpr bool kPinnedScene = false;
 #endif
+bool bottomUpTextures = true; // OpenGL
 constexpr float kCompactBelow = 500.f; // shorter side of the window
 constexpr float kMaxPhoneScale = 1.5f; // render target pixels per screen pixel
 constexpr double kHintTime = 10.0, kHintFade = 1.0;
@@ -184,6 +185,14 @@ void endPanel() {
         ImGui::PopItemWidth();
     }
     ImGui::End();
+}
+
+void setTexturesBottomUp(bool bottomUp) { bottomUpTextures = bottomUp; }
+
+void image(const rhi::Texture& texture, glm::vec2 size) {
+    const float top = bottomUpTextures ? 1.f : 0.f;
+    ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture.nativeHandle())), {size.x, size.y},
+                 {0, top}, {1, 1 - top});
 }
 
 void setSceneHint(std::string mouse, std::string touch) {
@@ -417,12 +426,7 @@ glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture) {
         size = {uint32_t(std::max(avail.x, 0.f) * scale), uint32_t(std::max(avail.y, 0.f) * scale)};
         scene.hovered = ImGui::IsWindowHovered();
         scene.focused = ImGui::IsWindowFocused();
-#ifdef __EMSCRIPTEN__
-        const ImVec2 uv0(0, 0), uv1(1, 1); // WebGPU textures are top-down
-#else
-        const ImVec2 uv0(0, 1), uv1(1, 0); // OpenGL textures are bottom-up, so flip v
-#endif
-        ImGui::Image(ImTextureRef(static_cast<ImTextureID>(texture.nativeHandle())), avail, uv0, uv1);
+        image(texture, {avail.x, avail.y});
         scene.active = true;
         scene.imageMin = ImGui::GetItemRectMin();
         scene.imageSize = ImGui::GetItemRectSize();
