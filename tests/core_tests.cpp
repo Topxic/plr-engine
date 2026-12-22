@@ -4,6 +4,8 @@
 #include "plr/core/Camera.h"
 #include "plr/core/Controls.h"
 #include "plr/core/PropertySystem.h"
+#include "plr/core/Quality.h"
+#include "plr/platform/Hardware.h"
 #include "plr/shader/ShaderCompiler.h"
 
 #include <cstring>
@@ -150,4 +152,120 @@ TEST_CASE("touch turns and zooms both controls") {
     CHECK(near(fly.eye().y, 2.f)); // the pinch moves forward
     in.endFrame();
     CHECK((in.touchZoom() == 1.f && in.touchDragX() == 0.f));
+}
+
+TEST_CASE("quality presets set values and defaults across property systems") {
+    PropertySystem render(std::vector<Property>{{"steps", 100, 100, 1.0, 300.0}, {"fog", true, true, {}, {}}});
+    PropertySystem grid(std::vector<Property>{{"cells", glm::ivec3(8), glm::ivec3(8), {}, {}}, {"gravity", 9.8f, 9.8f, {}, {}}});
+    PropertySystem* const systems[] = {&render, &grid};
+    const auto presets = QualityPresets::fromJsonString(R"({
+        "low":    {"steps": 50,  "fog": false, "cells": [2, 2, 4], "renderScale": 0.5},
+        "medium": {"steps": 100, "fog": true,  "cells": [4, 4, 8]},
+        "high":   {"steps": 999, "fog": true,  "cells": [8, 8, 16]}})");
+
+    presets.apply(Quality::Low, systems);
+    CHECK(render.get<int>("steps") == 50);
+    CHECK_FALSE(render.get<bool>("fog"));
+    CHECK(grid.get<glm::ivec3>("cells") == glm::ivec3(2, 2, 4));
+    CHECK(grid.get<float>("gravity") == 9.8f); // not part of the presets
+    CHECK(presets.matches(Quality::Low, systems));
+    CHECK_FALSE(presets.matches(Quality::Medium, systems));
+
+    // Changing one of the settings leaves the preset, and a reset returns to it.
+    render.set<int>("steps", 60);
+    CHECK_FALSE(presets.matches(Quality::Low, systems));
+    render.reset();
+    CHECK(presets.matches(Quality::Low, systems));
+
+    // Clamped to the property's bounds, and still a match.
+    presets.apply(Quality::High, systems);
+    CHECK(render.get<int>("steps") == 300);
+    CHECK(presets.matches(Quality::High, systems));
+
+    CHECK(presets.renderScale(Quality::Low) == 0.5f);
+    CHECK(presets.renderScale(Quality::High) == 1.f);
+}
+
+TEST_CASE("quality presets report mistakes") {
+    PropertySystem p(std::vector<Property>{{"steps", 1, 1, {}, {}}});
+    PropertySystem* const systems[] = {&p};
+    auto parse = [](const std::string& level) {
+        return QualityPresets::fromJsonString("{\"low\":" + level + ",\"medium\":" + level + ",\"high\":" + level + "}");
+    };
+    CHECK_THROWS(QualityPresets::fromJsonString("[]"));
+    CHECK_THROWS(QualityPresets::fromJsonString("{\"low\": {}, \"medium\": {}}"));
+    CHECK_THROWS(QualityPresets::fromJsonString(R"({"low": {"a": 1}, "medium": {"b": 1}, "high": {"a": 1}})"));
+    CHECK_THROWS(parse(R"({"steps": "many"})"));
+    CHECK_THROWS(parse(R"({"renderScale": 0})"));
+    CHECK_THROWS(parse(R"({"stepz": 1})").apply(Quality::Low, systems));
+    CHECK_THROWS(parse(R"({"steps": [1, 2]})").apply(Quality::Low, systems));
+    CHECK(parseQuality("medium") == Quality::Medium);
+    CHECK(parseQuality("HIGH") == Quality::High);
+    CHECK_FALSE(parseQuality("ultra"));
+    CHECK_FALSE(parseQuality(""));
+}
+
+TEST_CASE("the suggested quality follows the GPU's name") {
+    using plr::platform::suggestQuality;
+    struct Case {
+        const char* gpu;
+        Quality expected;
+        bool touchOnly = false, compute = true;
+    };
+    const Case cases[] = {
+        // Software rendering
+        {"llvmpipe (LLVM 20.1.2, 256 bits)", Quality::Low},
+        {"google swiftshader, ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)", Quality::Low},
+        {"ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)", Quality::Low},
+        // NVIDIA
+        {"NVIDIA GeForce RTX 3060/PCIe/SSE2", Quality::High},
+        {"nvidia lovelace, ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x2786) Direct3D11 vs_5_0 ps_5_0, D3D11)", Quality::High},
+        {"nvidia turing", Quality::High},
+        {"NVIDIA GeForce GTX 1660 Ti", Quality::High},
+        {"NVIDIA GeForce GTX 1050", Quality::Medium},
+        {"NVIDIA GeForce GTX 980, or similar", Quality::Medium},
+        {"NVIDIA GeForce MX450", Quality::Medium},
+        {"nvidia maxwell", Quality::Medium},
+        // AMD
+        {"AMD Radeon RX 6800 XT (radeonsi, navi21, LLVM 17.0.6, DRM 3.57)", Quality::High},
+        {"ANGLE (AMD, Radeon RX 580 Series Direct3D11 vs_5_0 ps_5_0, D3D11)", Quality::High},
+        {"Radeon RX 560 Series", Quality::Medium},
+        {"Radeon RX Vega 64", Quality::High},
+        {"AMD Radeon RX Vega 10 Graphics", Quality::Medium},
+        {"amd rdna-3, ANGLE (AMD, AMD Radeon 780M Graphics (0x15BF) Direct3D11 vs_5_0 ps_5_0, D3D11)", Quality::Medium},
+        {"amd rdna-2", Quality::Medium},
+        // Intel
+        {"Mesa Intel(R) UHD Graphics 620 (KBL GT2)", Quality::Low},
+        {"intel gen-9", Quality::Low},
+        {"intel gen-12lp", Quality::Medium},
+        {"ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x9A49) Direct3D11 vs_5_0 ps_5_0, D3D11)", Quality::Medium},
+        {"Intel(R) Arc(TM) Graphics", Quality::Medium},
+        {"Intel(R) Arc(TM) 140V GPU (16GB)", Quality::Medium},
+        {"Intel(R) Arc(TM) A380 Graphics", Quality::Medium},
+        {"Intel(R) Arc(TM) A770 Graphics", Quality::High},
+        // Apple
+        {"apple metal-3, ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)", Quality::High},
+        {"apple common-3, ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)", Quality::Medium},
+        {"Apple GPU", Quality::Medium},
+        {"Apple GPU", Quality::Medium, true},
+        {"Apple GPU", Quality::Low, true, false},
+        // Phones
+        {"Adreno (TM) 740", Quality::Medium, true},
+        {"qualcomm adreno-7xx", Quality::Medium, true},
+        {"Adreno (TM) 650", Quality::Low, true},
+        {"ANGLE (Qualcomm, Adreno (TM) X1-85 GPU Direct3D11 vs_5_0 ps_5_0, D3D11)", Quality::Medium},
+        {"Mali-G715", Quality::Medium, true},
+        {"Mali-G78 MP14", Quality::Low, true},
+        {"Mali-G610 MC6", Quality::Low, true},
+        {"Samsung Xclipse 940", Quality::Medium, true},
+        {"PowerVR Rogue GE8320", Quality::Low, true},
+        // Not known
+        {"", Quality::Medium},
+        {"", Quality::Low, true},
+    };
+    for (const Case& c : cases) {
+        CAPTURE(c.gpu);
+        CAPTURE(c.touchOnly);
+        CHECK(std::string(toString(suggestQuality({c.gpu, c.touchOnly, c.compute}))) == toString(c.expected));
+    }
 }

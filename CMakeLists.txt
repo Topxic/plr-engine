@@ -29,9 +29,11 @@ add_library(plr
     src/platform/Input.cpp
     src/platform/Touch.cpp
     src/platform/Capture.cpp
+    src/platform/Hardware.cpp
     src/core/Camera.cpp
     src/core/Controls.cpp
-    src/core/PropertySystem.cpp)
+    src/core/PropertySystem.cpp
+    src/core/Quality.cpp)
 target_link_libraries(plr PUBLIC glm::glm PRIVATE nlohmann_json::nlohmann_json)
 add_library(plr::plr ALIAS plr)
 target_include_directories(plr PUBLIC

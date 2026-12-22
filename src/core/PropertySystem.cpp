@@ -124,6 +124,13 @@ void PropertySystem::add(Property p) {
     properties_.push_back(std::move(p));
 }
 
+void PropertySystem::setDefault(const std::string& name, const PropertyValue& value) {
+    Property* p = find(name);
+    if (!p) throw std::runtime_error("Property not found: " + name);
+    if (p->value.index() != value.index()) throw std::runtime_error("Property type mismatch: " + name);
+    p->value = p->defaultValue = clampValue(value, p->min, p->max);
+}
+
 void PropertySystem::reset() {
     for (auto& p : properties_) p.value = p.defaultValue;
 }

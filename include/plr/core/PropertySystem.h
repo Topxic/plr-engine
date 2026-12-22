@@ -53,6 +53,9 @@ public:
     std::vector<std::string> applyPreset(const PropertySystem& preset);
 
     void add(Property p);
+    /// Makes `value` (clamped to the bounds) both the default and the current value. Throws
+    /// std::runtime_error for unknown names or type mismatches.
+    void setDefault(const std::string& name, const PropertyValue& value);
     void reset();
     bool has(const std::string& name) const { return find(name) != nullptr; }
     const std::vector<Property>& all() const { return properties_; }
