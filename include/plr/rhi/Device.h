@@ -7,11 +7,13 @@
 
 namespace plr::rhi {
 
-enum class Backend { OpenGL, WebGPU };
+enum class Backend { OpenGL, WebGPU, WebGL2 };
 
 /// The GPU device: creates every resource and pipeline, uploads data and submits recorded work.
 /// The interface follows WebGPU, so code written against it runs on both backends; the OpenGL
 /// backend emulates WebGPU behaviour where the two differ (async readback, implicit barriers).
+/// The WebGL 2 backend is for browsers without WebGPU. It has neither compute pipelines nor storage
+/// buffers and textures (Features::compute is false): apps then compute in fragment shaders.
 /// Created by the platform and passed to App::onInit; it outlives the app's resources.
 /// Resources are owned by the returned unique_ptrs and must be destroyed before the device.
 class Device {

@@ -33,7 +33,8 @@ rhi::ShaderStage stageFromExtension(const std::filesystem::path& path) {
 #ifdef __EMSCRIPTEN__
 
 // Web: no shader compiler ships to the browser. The build (plr-shaderc + Naga) produced
-// <shader>.wgsl and <shader>.json next to the preloaded files; hot reload is unavailable.
+// <shader>.wgsl, <shader>.essl and <shader>.json next to the preloaded files; hot reload is
+// unavailable.
 bool ReloadableShader::compile(bool) {
     auto read = [](const std::filesystem::path& p, std::string& out) {
         std::ifstream f(p, std::ios::binary);
@@ -43,10 +44,12 @@ bool ReloadableShader::compile(bool) {
         out = ss.str();
         return true;
     };
-    std::string wgsl, json;
-    const std::filesystem::path wgslPath = path_.string() + ".wgsl", jsonPath = path_.string() + ".json";
-    if (!read(wgslPath, wgsl) || !read(jsonPath, json)) {
-        lastError_ = "missing precompiled shader " + wgslPath.string();
+    const bool webgl = device_.backend() == rhi::Backend::WebGL2;
+    std::string code, json;
+    const std::filesystem::path codePath = path_.string() + (webgl ? ".essl" : ".wgsl"),
+                                jsonPath = path_.string() + ".json";
+    if (!read(codePath, code) || !read(jsonPath, json)) {
+        lastError_ = "missing precompiled shader " + codePath.string();
         return false;
     }
     std::vector<BlockInfo> blocks;
@@ -56,7 +59,7 @@ bool ReloadableShader::compile(bool) {
         return false;
     }
     rhi::ShaderModuleDesc desc;
-    desc.wgsl = std::move(wgsl);
+    (webgl ? desc.glslEs : desc.wgsl) = std::move(code);
     desc.label = path_.string();
     desc.stage = stageFromExtension(path_);
     try {

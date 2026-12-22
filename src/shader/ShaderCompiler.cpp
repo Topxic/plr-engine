@@ -144,6 +144,24 @@ CompileResult compileGlslFile(const fs::path& path, const std::vector<fs::path>&
     return r;
 }
 
+namespace {
+
+/// Separate textures and samplers (needed for WGSL) become combined samplers, which is all that
+/// GLSL has. `named` gets the id of each one and the bindings of its parts. The DecorationBinding
+/// of textures and samplers must hold the flat index already.
+template <typename Fn> void combineSamplers(spirv_cross::CompilerGLSL& compiler, Fn&& named) {
+    const spirv_cross::VariableID dummy = compiler.build_dummy_sampler_for_combined_images();
+    compiler.build_combined_image_samplers();
+    for (const auto& c : compiler.get_combined_image_samplers()) {
+        const bool none = uint32_t(dummy) != 0 && uint32_t(c.sampler_id) == uint32_t(dummy);
+        named(uint32_t(c.combined_id),
+              SamplerPair{compiler.get_decoration(c.image_id, spv::DecorationBinding),
+                          none ? kNoSampler : compiler.get_decoration(c.sampler_id, spv::DecorationBinding)});
+    }
+}
+
+} // namespace
+
 bool spirvToGlsl430(const std::vector<uint32_t>& spirv, std::string& glsl, std::string& error,
                     std::vector<SamplerPair>* samplerPairs) {
     try {
@@ -172,17 +190,59 @@ bool spirvToGlsl430(const std::vector<uint32_t>& spirv, std::string& glsl, std::
         remap(res.separate_samplers);
         remap(res.storage_images);
 
-        // Separate textures and samplers (needed for WGSL) become combined samplers again.
-        // Each combined sampler takes the texture's binding, which is its texture unit.
-        auto flatOf = [&](spirv_cross::ID id) {
-            return compiler.get_decoration(id, spv::DecorationBinding);
+        combineSamplers(compiler, [&](uint32_t combinedId, SamplerPair pair) {
+            compiler.set_decoration(combinedId, spv::DecorationBinding, pair.textureBinding);
+            if (samplerPairs) samplerPairs->push_back(pair);
+        });
+        glsl = compiler.compile();
+        return true;
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
+}
+
+bool spirvToGlslEs300(const std::vector<uint32_t>& spirv, std::string& glsl, std::string& error) {
+    try {
+        spirv_cross::CompilerGLSL compiler(spirv);
+        const auto model = compiler.get_execution_model();
+        if (model != spv::ExecutionModelVertex && model != spv::ExecutionModelFragment)
+            throw std::runtime_error("WebGL 2 has no compute shaders");
+        const auto res = compiler.get_shader_resources();
+        if (!res.storage_buffers.empty() || !res.storage_images.empty())
+            throw std::runtime_error("WebGL 2 has no storage buffers or storage images");
+
+        spirv_cross::CompilerGLSL::Options opts;
+        opts.version = 300;
+        opts.es = true;
+        opts.vulkan_semantics = false;
+        // Shaders are written for WebGPU's depth range 0..1; OpenGL's is -1..1.
+        opts.vertex.fixup_clipspace = true;
+        opts.fragment.default_float_precision = spirv_cross::CompilerGLSL::Options::Highp;
+        opts.fragment.default_int_precision = spirv_cross::CompilerGLSL::Options::Highp;
+        compiler.set_common_options(opts);
+
+        auto flat = [&](spirv_cross::ID id) {
+            return rhi::flatBindingIndex(compiler.get_decoration(id, spv::DecorationDescriptorSet),
+                                         compiler.get_decoration(id, spv::DecorationBinding));
         };
-        compiler.build_combined_image_samplers();
-        for (const auto& c : compiler.get_combined_image_samplers()) {
-            const uint32_t textureBinding = flatOf(c.image_id);
-            compiler.set_decoration(c.combined_id, spv::DecorationBinding, textureBinding);
-            if (samplerPairs) samplerPairs->push_back({textureBinding, flatOf(c.sampler_id)});
+        for (const auto& r : res.uniform_buffers) {
+            // The block's name is on its type; its members keep theirs.
+            compiler.set_name(r.base_type_id, "plr_ub_" + std::to_string(flat(r.id)));
         }
+        for (const auto* list : {&res.separate_images, &res.separate_samplers})
+            for (const auto& r : *list) compiler.set_decoration(r.id, spv::DecorationBinding, flat(r.id));
+        combineSamplers(compiler, [&](uint32_t id, SamplerPair pair) {
+            compiler.set_name(id, "plr_tex_" + std::to_string(pair.textureBinding) + "_" +
+                                      (pair.samplerBinding == kNoSampler
+                                           ? std::string("none")
+                                           : std::to_string(pair.samplerBinding)));
+        });
+        // Varyings are matched by name, not by location.
+        const auto& varyings = model == spv::ExecutionModelVertex ? res.stage_outputs : res.stage_inputs;
+        for (const auto& r : varyings)
+            compiler.set_name(r.id, "plr_v" + std::to_string(compiler.get_decoration(r.id, spv::DecorationLocation)));
+
         glsl = compiler.compile();
         return true;
     } catch (const std::exception& e) {
