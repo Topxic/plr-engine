@@ -48,7 +48,7 @@ function(plr_add_web_shaders target)
             COMMAND ${PLR_SHADERC} ${A_SRC}/${name} ${include_args} -o ${base}
             # Shaders are written for OpenGL clip space (y up), which is also WebGPU's.
             COMMAND ${PLR_NAGA} --keep-coordinate-space ${base}.spv ${base}.wgsl
-            DEPENDS ${A_SRC}/${name} ${deps}
+            DEPENDS ${A_SRC}/${name} ${deps} ${PLR_SHADERC}
             COMMENT "Compiling ${name} to WGSL"
             VERBATIM)
         list(APPEND outputs ${base}.wgsl ${base}.json ${essl})
