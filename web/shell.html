@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Version of the embedding contract in web/README.md. Bump it when that contract changes. -->
-<meta name="plr-shell" content="1">
+<meta name="plr-shell" content="2">
 <title>plr-engine</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0f0f12; color: #cfd2d8; font: 14px system-ui, sans-serif; }
-  canvas { display: block; width: 100%; height: 100%; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
   #status { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 1rem; pointer-events: none; }
   #status[hidden] { display: none; }
 </style>
@@ -18,8 +18,21 @@
 <div id="status">Loading…</div>
 <script>
   const status = document.getElementById('status');
+  // Tells an embedding page how the demo is doing, see web/README.md.
+  let state = 'loading';
+  function report(next, reason) {
+    if (state === 'failed' || state === next) return;
+    state = next;
+    if (parent !== window) parent.postMessage({ source: 'plr', state, reason }, location.origin);
+  }
+  function plrReady() { report('ready'); }
+  function plrFailed(reason, text = 'Something went wrong. See the console.') {
+    status.hidden = false;
+    status.textContent = text;
+    report('failed', reason);
+  }
   if (!navigator.gpu) {
-    status.textContent = 'This demo needs WebGPU, which your browser does not provide. Try a recent Chrome, Edge or Safari.';
+    plrFailed('unsupported', 'This demo needs WebGPU, which your browser does not provide. Try a recent Chrome, Edge or Safari.');
   } else {
     var Module = {
       canvas: document.getElementById('canvas'),
@@ -27,8 +40,12 @@
       onRuntimeInitialized: () => { status.hidden = true; },
       print: (...a) => console.log(...a),
       printErr: (...a) => console.error(...a),
+      onAbort: (what) => plrFailed(String(what || 'aborted')),
     };
-    window.addEventListener('error', () => { status.hidden = false; status.textContent = 'Something went wrong. See the console.'; });
+    // Capture: a script that fails to load fires on its element and does not bubble.
+    window.addEventListener('error', (e) => plrFailed(e.message || 'a file could not be loaded'), true);
+    // Emscripten's abort in a callback arrives here.
+    window.addEventListener('unhandledrejection', (e) => plrFailed(String(e.reason?.message ?? e.reason)));
   }
 </script>
 {{{ SCRIPT }}}

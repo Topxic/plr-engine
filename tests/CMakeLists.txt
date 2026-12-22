@@ -33,6 +33,10 @@ target_link_libraries(plr_core_tests PRIVATE plr::plr)
 target_compile_definitions(plr_core_tests PRIVATE PLR_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 add_test(NAME plr_core_tests COMMAND plr_core_tests)
 
+add_executable(plr_touch_tests touch_tests.cpp)
+target_link_libraries(plr_touch_tests PRIVATE plr::plr)
+add_test(NAME plr_touch_tests COMMAND plr_touch_tests)
+
 # plr::ui layout helpers, headless (ImGui context without a window or renderer).
 if(NOT EMSCRIPTEN)
     add_executable(plr_ui_tests ui_tests.cpp)

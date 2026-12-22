@@ -2,6 +2,8 @@
 
 #include <glm/gtc/constants.hpp>
 
+#include <cmath>
+
 namespace plr::core {
 using platform::Key;
 
@@ -9,6 +11,8 @@ void FreeControls::update(Camera& camera, const platform::InputState& in, float 
     if (in.isDown(lookButton_))
         camera.rotate(-in.mouseDeltaX() * lookAroundSpeed_, -in.mouseDeltaY() * lookAroundSpeed_,
                       0.0f);
+    if (in.touchDragX() != 0 || in.touchDragY() != 0)
+        camera.rotate(-in.touchDragX() * lookAroundSpeed_, -in.touchDragY() * lookAroundSpeed_, 0.0f);
 
     movementSpeed_ = glm::max(0.0f, movementSpeed_ + 0.5f * in.scroll());
 
@@ -25,7 +29,9 @@ void FreeControls::update(Camera& camera, const platform::InputState& in, float 
     // Diagonal movement must not be faster.
     if (glm::length(move) > 0) move = glm::normalize(move);
 
-    const glm::vec3 newEye = eye + move * movementSpeed_ * dt;
+    // Without keys, a pinch is the way forward: one second of movement per doubled distance.
+    const glm::vec3 pinch = dir * (movementSpeed_ * std::log2(in.touchZoom()));
+    const glm::vec3 newEye = eye + move * movementSpeed_ * dt + pinch;
     camera.setEye(newEye);
     camera.setCenter(newEye + dir);
     camera.setUp(worldUp_);
@@ -65,6 +71,9 @@ void OrbitalControls::update(Camera& camera, const platform::InputState& in, flo
         polar.x += in.mouseDeltaX() * lookAroundSpeed_;
         polar.y += in.mouseDeltaY() * lookAroundSpeed_;
     }
+    polar.x += in.touchDragX() * lookAroundSpeed_;
+    polar.y += in.touchDragY() * lookAroundSpeed_;
+    polar.z /= in.touchZoom();
     polar.z -= in.scroll() * (in.isDown(Key::LeftShift) ? 2.0f : 1.0f) * zoomSpeed_;
     polar.z = glm::clamp(polar.z, minRadius_, maxRadius_);
     // Keep away from the poles so the up vector never flips.

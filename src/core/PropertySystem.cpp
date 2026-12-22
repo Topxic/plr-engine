@@ -147,6 +147,8 @@ PropertySystem PropertySystem::fromJsonString(const std::string& text) {
             if (j.contains("min") && j["min"].is_number()) p.min = j["min"].get<double>();
             if (j.contains("max") && j["max"].is_number()) p.max = j["max"].get<double>();
             if (j.contains("role")) p.role = parseRole(j["role"].get<std::string>());
+            p.label = j.value("label", "");
+            p.advanced = j.value("advanced", false);
             sys.add(std::move(p));
         } catch (const json::exception& e) {
             throw std::runtime_error(std::string("invalid property entry: ") + e.what());
@@ -174,6 +176,8 @@ std::string PropertySystem::toJsonString() const {
         j["min"] = p.min ? json(*p.min) : json("n/a");
         j["max"] = p.max ? json(*p.max) : json("n/a");
         j["role"] = roleName(p.role);
+        if (!p.label.empty()) j["label"] = p.label;
+        if (p.advanced) j["advanced"] = true;
         arr.push_back(std::move(j));
     }
     return arr.dump(4);

@@ -58,6 +58,8 @@ void InputState::endFrame() {
     prevMouseX_ = mouseX_;
     prevMouseY_ = mouseY_;
     scroll_ = 0;
+    touchDragX_ = touchDragY_ = 0;
+    touchZoom_ = 1;
 }
 
 } // namespace plr::platform

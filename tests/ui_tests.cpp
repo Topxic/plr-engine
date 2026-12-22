@@ -6,6 +6,7 @@
 #include "plr/ui/Gui.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <cmath>
 #include <filesystem>
@@ -108,4 +109,91 @@ TEST_CASE_FIXTURE(HeadlessImGui, "file dialog lists, filters and draws headless"
     }
     CHECK(dlg.isOpen());
     fs::remove_all(tmp);
+}
+
+/// One frame with two property panels, as an app draws them.
+static void panels(plr::core::PropertySystem& a, plr::core::PropertySystem& b, int* extras = nullptr) {
+    ImGui::NewFrame();
+    plr::ui::dockspace();
+    plr::ui::propertyPanel("First", a, {10, 10}, {310, 180}, [&] { if (extras) ++*extras; });
+    plr::ui::propertyPanel("Second", b, {10, 200}, {310, 180});
+    ImGui::Render();
+}
+static bool shown(const char* window) {
+    const ImGuiWindow* w = ImGui::FindWindowByName(window);
+    return w && w->Active;
+}
+static void click(ImVec2 at, const std::function<void()>& frame) {
+    ImGui::GetIO().AddMousePosEvent(at.x, at.y);
+    frame();
+    ImGui::GetIO().AddMouseButtonEvent(0, true);
+    frame();
+    ImGui::GetIO().AddMouseButtonEvent(0, false);
+    frame();
+}
+
+TEST_CASE_FIXTURE(HeadlessImGui, "panels are windows on a large screen and one Settings window on a phone") {
+    plr::core::PropertySystem a, b;
+    a.add({"speed", 1.f, 1.f, 0.0, 2.0});
+    b.add({"speed", 1.f, 1.f, 0.0, 2.0}); // the same name in two panels must not clash
+    int extras = 0;
+    auto frame = [&] { panels(a, b, &extras); };
+    frame();
+    frame();
+    CHECK(!plr::ui::compact());
+    CHECK((shown("First") && shown("Second") && !shown("Settings")));
+    CHECK(extras > 0);
+    const float font = ImGui::GetStyle().FontScaleMain;
+
+    ImGui::GetIO().DisplaySize = {390, 800};
+    for (int i = 0; i < 3; ++i) frame();
+    CHECK(plr::ui::compact());
+    CHECK((!shown("First") && !shown("Second") && !shown("Settings"))); // closed at first
+    CHECK(ImGui::GetStyle().FontScaleMain > font);
+
+    click({350, 770}, frame); // the Settings button in the corner
+    frame();
+    REQUIRE(shown("Settings"));
+    const ImGuiWindow* w = ImGui::FindWindowByName("Settings");
+    CHECK((w->Pos.x == 0 && w->Size.x == 390 && w->Pos.y + w->Size.y == 800)); // from below
+    CHECK((!shown("First") && !shown("Second")));
+    extras = 0;
+    frame();
+    CHECK(extras == 1); // the first section is unfolded
+
+    ImGui::GetIO().DisplaySize = {800, 390};
+    frame();
+    frame();
+    CHECK((w->Pos.y == 0 && w->Size.y == 390 && w->Pos.x + w->Size.x == 800 && w->Size.x <= 400));
+
+    ImGui::GetIO().DisplaySize = {1280, 720};
+    frame();
+    frame();
+    CHECK((shown("First") && shown("Second") && !shown("Settings")));
+    CHECK(ImGui::GetStyle().FontScaleMain == font);
+}
+
+namespace {
+struct FakeTexture : plr::rhi::Texture {
+    plr::rhi::TextureDesc description;
+    const plr::rhi::TextureDesc& desc() const override { return description; }
+    uint64_t nativeHandle() const override { return 1; }
+};
+} // namespace
+
+TEST_CASE_FIXTURE(HeadlessImGui, "the scene covers the whole frame on a phone, at up to 1.5 times the pixels") {
+    FakeTexture texture;
+    auto frame = [&] {
+        ImGui::NewFrame();
+        plr::ui::dockspace();
+        const glm::uvec2 size = plr::ui::sceneViewport("Scene", texture);
+        ImGui::Render();
+        return size;
+    };
+    ImGui::GetIO().DisplaySize = {390, 800};
+    ImGui::GetIO().DisplayFramebufferScale = {3, 3};
+    frame();
+    CHECK(frame() == glm::uvec2(585, 1200));
+    const ImGuiWindow* w = ImGui::FindWindowByName("Scene");
+    CHECK((w->Pos.x == 0 && w->Pos.y == 0 && w->Size.x == 390 && w->Size.y == 800));
 }

@@ -30,6 +30,8 @@ public:
     void setMouseButton(MouseButton button, bool down);
     void setMousePosition(float x, float y);
     void addScroll(float dy) { scroll_ += dy; }
+    void addTouchDrag(float dx, float dy) { touchDragX_ += dx, touchDragY_ += dy; }
+    void addTouchZoom(float factor) { touchZoom_ *= factor; }
 
     bool isDown(Key key) const;
     bool wasPressed(Key key) const;
@@ -41,6 +43,11 @@ public:
     float mouseDeltaX() const { return mouseX_ - prevMouseX_; }
     float mouseDeltaY() const { return mouseY_ - prevMouseY_; }
     float scroll() const { return scroll_; }
+    /// One finger dragged over the scene, in pixels; the camera controls treat it like a mouse look.
+    float touchDragX() const { return touchDragX_; }
+    float touchDragY() const { return touchDragY_; }
+    /// How far two fingers moved apart in this frame: 1 = not at all, 2 = twice the distance.
+    float touchZoom() const { return touchZoom_; }
 
     /// Call once at the end of each frame to reset edge-triggered state.
     void endFrame();
@@ -51,6 +58,7 @@ private:
     bool keyDown_[kKeys]{}, keyPressed_[kKeys]{}, keyReleased_[kKeys]{};
     bool btnDown_[kButtons]{}, btnPressed_[kButtons]{};
     float mouseX_ = 0, mouseY_ = 0, prevMouseX_ = 0, prevMouseY_ = 0, scroll_ = 0;
+    float touchDragX_ = 0, touchDragY_ = 0, touchZoom_ = 1;
 };
 
 } // namespace plr::platform

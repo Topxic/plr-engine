@@ -47,6 +47,16 @@ TEST_CASE("PropertySystem loads presets, clamps, round-trips through JSON") {
     CHECK(fresh.get<int>("totalIterations") == 7);
 }
 
+TEST_CASE("PropertySystem keeps labels and the advanced flag") {
+    auto props = PropertySystem::fromJsonString(R"([
+        {"name": "dt", "type": "float", "default": 0.1, "label": "Speed", "advanced": true},
+        {"name": "plain", "type": "bool", "default": false}])");
+    CHECK((props.all()[0].label == "Speed" && props.all()[0].advanced));
+    CHECK((props.all()[1].label.empty() && !props.all()[1].advanced));
+    auto copy = PropertySystem::fromJsonString(props.toJsonString());
+    CHECK((copy.all()[0].label == "Speed" && copy.all()[0].advanced));
+}
+
 TEST_CASE("PropertySystem writes std140 blocks checked against reflection") {
     // std140 packing against a reflected block: float a @0, vec3 b @16, int c @28, uint d @32
     shader::BlockInfo block;
@@ -119,4 +129,25 @@ TEST_CASE("orbital controls, Y-up with radius limits") {
     in4.addScroll(-100.f); // zoom out far
     orbitY.update(cy, in4, 0.016f);
     CHECK(near(glm::length(cy.eye()), 10.f)); // clamped to the radius limit
+}
+
+TEST_CASE("touch turns and zooms both controls") {
+    OrbitalControls orbit(0.01f, 0.5f, {0, 0, 0});
+    PerspectiveCamera oc({0, -4, 0}, {0, 0, 0});
+    platform::InputState in;
+    in.addTouchDrag(50, 0);
+    orbit.update(oc, in, 0.016f);
+    CHECK(std::abs(oc.eye().x) > 0.5f);
+    CHECK(near(glm::length(oc.eye()), 4.f));
+    in.endFrame();
+    in.addTouchZoom(2.f); // fingers twice as far apart: half the distance
+    orbit.update(oc, in, 0.016f);
+    CHECK(near(glm::length(oc.eye()), 2.f));
+
+    FreeControls free(0.01f, 2.0f);
+    PerspectiveCamera fly({0, 0, 0}, {0, 1, 0});
+    free.update(fly, in, 0.016f);
+    CHECK(near(fly.eye().y, 2.f)); // the pinch moves forward
+    in.endFrame();
+    CHECK((in.touchZoom() == 1.f && in.touchDragX() == 0.f));
 }
