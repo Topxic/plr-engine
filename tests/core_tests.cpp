@@ -130,3 +130,24 @@ TEST_CASE("orbital controls, Y-up with radius limits") {
     orbitY.update(cy, in4, 0.016f);
     CHECK(near(glm::length(cy.eye()), 10.f)); // clamped to the radius limit
 }
+
+TEST_CASE("touch turns and zooms both controls") {
+    OrbitalControls orbit(0.01f, 0.5f, {0, 0, 0});
+    PerspectiveCamera oc({0, -4, 0}, {0, 0, 0});
+    platform::InputState in;
+    in.addTouchDrag(50, 0);
+    orbit.update(oc, in, 0.016f);
+    CHECK(std::abs(oc.eye().x) > 0.5f);
+    CHECK(near(glm::length(oc.eye()), 4.f));
+    in.endFrame();
+    in.addTouchZoom(2.f); // fingers twice as far apart: half the distance
+    orbit.update(oc, in, 0.016f);
+    CHECK(near(glm::length(oc.eye()), 2.f));
+
+    FreeControls free(0.01f, 2.0f);
+    PerspectiveCamera fly({0, 0, 0}, {0, 1, 0});
+    free.update(fly, in, 0.016f);
+    CHECK(near(fly.eye().y, 2.f)); // the pinch moves forward
+    in.endFrame();
+    CHECK((in.touchZoom() == 1.f && in.touchDragX() == 0.f));
+}

@@ -30,6 +30,7 @@ protected:
 };
 
 /// Fly camera: WASD + E/C (up/down), mouse look, scroll changes speed (units per second).
+/// Touch: one finger looks, a pinch moves forward and back.
 class FreeControls : public Controls {
 public:
     FreeControls(float lookAroundSpeed, float movementSpeed, glm::vec3 worldUp = {0, 0, 1})
@@ -41,7 +42,7 @@ private:
     float movementSpeed_;
 };
 
-/// Orbits `center`; scroll zooms (Shift = double speed).
+/// Orbits `center`; scroll zooms (Shift = double speed). Touch: one finger orbits, a pinch zooms.
 class OrbitalControls : public Controls {
 public:
     OrbitalControls(float lookAroundSpeed, float zoomSpeed, glm::vec3 center,
