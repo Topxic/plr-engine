@@ -108,7 +108,9 @@ void settingsButton() {
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+    ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(20, 38, 66, 225)); // readable over any scene
     if (ImGui::Button("Settings")) settings.open = true;
+    ImGui::PopStyleColor();
     ImGui::End();
     ImGui::PopStyleVar(3);
 }
@@ -333,6 +335,14 @@ bool propertyPanel(const char* title, core::PropertySystem& properties, glm::vec
     if (beginPanel(title, firstUsePos, firstUseSize)) {
         // Copy: widget() assigns through the system while we iterate.
         const std::vector<Property> props = properties.all();
+        // Sliders leave as much room as the longest label needs, up to half of the panel.
+        float labels = 0;
+        for (const auto& p : props)
+            if (!(p.role == PropertyRole::Button || std::holds_alternative<bool>(p.value)))
+                labels = std::max(labels, labelWidth((p.label.empty() ? p.name : p.label).c_str()));
+        labels = std::min(labels + ImGui::GetStyle().ItemInnerSpacing.x,
+                          ImGui::GetContentRegionAvail().x * 0.5f);
+        ImGui::PushItemWidth(-labels);
         bool advanced = false;
         for (const auto& p : props) {
             if (p.advanced) advanced = true;
@@ -343,6 +353,7 @@ bool propertyPanel(const char* title, core::PropertySystem& properties, glm::vec
                 if (p.advanced) changed |= widget(properties, p);
             ImGui::TreePop();
         }
+        ImGui::PopItemWidth();
         ImGui::Separator();
         if (ImGui::Button("Reset to defaults")) {
             properties.reset();
