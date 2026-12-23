@@ -29,7 +29,7 @@ Everything in version 1 below holds, with these changes:
 | `#status` | Also shows the error text when the demo aborts, or when one of its scripts cannot be loaded. |
 | Touch | The app handles touches on the canvas itself (one finger turns the camera, two zoom), so a finger on the demo never scrolls the page around it. |
 | Wheel | Apps with `AppConfig::captureWheel = false` leave the wheel over the scene to the page around them. |
-| Small canvas | Below 500 pixels on the shorter side the scene fills the canvas and all panels move into one window behind a "Settings" button in the bottom right corner. |
+| Small canvas | Below 500 pixels on the shorter side the scene fills the canvas and all panels move into one window behind a "Settings" button in the bottom right corner. While that window is open, the scene shrinks to the space above it (portrait) or beside it (landscape). |
 
 ## Contract, version 1
 

@@ -170,7 +170,7 @@ TEST_CASE_FIXTURE(HeadlessImGui, "panels are windows on a large screen and one S
     for (int i = 0; i < 2; ++i) frame();
     CHECK(plr::ui::compact());
     w = ImGui::FindWindowByName("Settings");
-    CHECK((w->Pos.x + w->Size.x == 820 && w->Size.x < 500));
+    CHECK((w->Pos.x == 0 && w->Size.x == 820 && w->Pos.y + w->Size.y == 1180)); // nothing empty beside it
     plr::ui::setTouchDevice(false);
 
     ImGui::GetIO().DisplaySize = {800, 390};
@@ -267,4 +267,58 @@ TEST_CASE_FIXTURE(HeadlessImGui, "a text field takes typed text, from a keyboard
     frame();
     CHECK_FALSE(result.active);
     CHECK(text == "team");
+}
+
+TEST_CASE_FIXTURE(HeadlessImGui, "the scene makes room for the open Settings window on a phone") {
+    FakeTexture texture;
+    plr::core::PropertySystem a;
+    a.add({"speed", 1.f, 1.f, 0.0, 2.0});
+    glm::uvec2 size(0);
+    const std::function<void()> frame = [&] {
+        ImGui::NewFrame();
+        plr::ui::dockspace();
+        plr::ui::propertyPanel("First", a);
+        size = plr::ui::sceneViewport("Scene", texture);
+        ImGui::Render();
+    };
+    // The two windows share the screen: no overlap, and nothing left over.
+    auto shareScreen = [&](bool portrait) {
+        const ImVec2 screen = ImGui::GetIO().DisplaySize;
+        const ImGuiWindow* scene = ImGui::FindWindowByName("Scene");
+        const ImGuiWindow* settings = ImGui::FindWindowByName("Settings");
+        REQUIRE((shown("Scene") && shown("Settings")));
+        CHECK((scene->Pos.x == 0 && scene->Pos.y == 0));
+        CHECK(settings->Pos.x == (portrait ? 0 : scene->Size.x));
+        CHECK(settings->Pos.y == (portrait ? scene->Size.y : 0));
+        CHECK(settings->Pos.x + settings->Size.x == screen.x);
+        CHECK(settings->Pos.y + settings->Size.y == screen.y);
+        CHECK((portrait ? scene->Size.x == screen.x : scene->Size.y == screen.y));
+        CHECK(size == glm::uvec2(scene->Size.x, scene->Size.y)); // what the app renders
+    };
+
+    ImGui::GetIO().DisplaySize = {390, 801}; // odd, so that half of it is no whole pixel
+    for (int i = 0; i < 3; ++i) frame();
+    CHECK(size == glm::uvec2(390, 801));
+    click({350, 770}, frame);
+    frame();
+    shareScreen(true);
+
+    ImGui::GetIO().DisplaySize = {801, 390}; // turned, with the settings still open
+    for (int i = 0; i < 2; ++i) frame();
+    shareScreen(false);
+
+    plr::ui::setTouchDevice(true); // a tablet
+    ImGui::GetIO().DisplaySize = {820, 1180};
+    for (int i = 0; i < 2; ++i) frame();
+    shareScreen(true);
+    plr::ui::setTouchDevice(false);
+
+    ImGui::GetIO().DisplaySize = {390, 801};
+    for (int i = 0; i < 2; ++i) frame();
+    const ImGuiWindow* w = ImGui::FindWindowByName("Settings");
+    const ImRect close = w->TitleBarRect();
+    click({close.Max.x - close.GetHeight() / 2, close.GetCenter().y}, frame);
+    for (int i = 0; i < 2; ++i) frame();
+    CHECK(!shown("Settings"));
+    CHECK(size == glm::uvec2(390, 801)); // everything again
 }

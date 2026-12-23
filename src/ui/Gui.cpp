@@ -7,6 +7,7 @@
 #include <ImGuizmo.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace plr::ui {
 using core::Property;
@@ -58,7 +59,8 @@ void applyCompactStyle(bool on) {
     static ImGuiContext* context = nullptr;
     static ImGuiStyle normal;
     static bool applied = false;
-    if (context != ImGui::GetCurrentContext()) {
+    // A new context can have the address of the last one.
+    if (context != ImGui::GetCurrentContext() || ImGui::GetFrameCount() <= 1) {
         context = ImGui::GetCurrentContext();
         applied = false;
         settings = {};
@@ -81,16 +83,29 @@ void applyCompactStyle(bool on) {
     style.TouchExtraPadding = {4, 4};
 }
 
+/// How the scene and the open Settings window share the screen: one above the other in portrait,
+/// side by side in landscape. Whole pixels, so that there is no gap between them.
+struct CompactLayout {
+    ImVec2 scene, settings; // sizes; the scene is at the top left, the settings at the bottom right
+};
+CompactLayout compactLayout() {
+    const ImVec2 work = ImGui::GetMainViewport()->WorkSize;
+    if (work.y > work.x) {
+        const float height = std::floor(work.y * 0.5f);
+        return {{work.x, work.y - height}, {work.x, height}};
+    }
+    const float width = std::floor(std::min(work.x * 0.5f, 380.f));
+    return {{work.x - width, work.y}, {width, work.y}};
+}
+
 /// Opens (or continues) the Settings window. Returns false if nothing in it is visible.
 bool beginSettings() {
     const ImGuiViewport* view = ImGui::GetMainViewport();
-    const bool portrait = view->WorkSize.y > view->WorkSize.x;
-    const ImVec2 size = portrait ? ImVec2(std::min(view->WorkSize.x, 480.f), view->WorkSize.y * 0.5f)
-                                 : ImVec2(std::min(view->WorkSize.x * 0.5f, 380.f), view->WorkSize.y);
+    const ImVec2 size = compactLayout().settings;
     ImGui::SetNextWindowPos({view->WorkPos.x + view->WorkSize.x - size.x,
                              view->WorkPos.y + view->WorkSize.y - size.y});
     ImGui::SetNextWindowSize(size);
-    ImGui::SetNextWindowBgAlpha(0.92f);
+    ImGui::SetNextWindowBgAlpha(1); // the scene is beside it, not behind it
     const bool visible = ImGui::Begin("Settings", &settings.open,
                                       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
                                           ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking |
@@ -409,7 +424,9 @@ glm::uvec2 beginSceneViewport(const char* title, const rhi::Texture& texture) {
     if (full) {
         lastWork = work;
         ImGui::SetNextWindowPos(origin, ImGuiCond_Always);
-        ImGui::SetNextWindowSize(work, ImGuiCond_Always);
+        // An app without panels has no Settings window, even if it was left open.
+        const bool shared = settings.open && std::max(settings.sections, settings.lastSections) > 0;
+        ImGui::SetNextWindowSize(shared ? compactLayout().scene : work, ImGuiCond_Always);
         ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
         flags |= ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking |
                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
