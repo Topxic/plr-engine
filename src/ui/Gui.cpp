@@ -58,7 +58,8 @@ void applyCompactStyle(bool on) {
     static ImGuiContext* context = nullptr;
     static ImGuiStyle normal;
     static bool applied = false;
-    if (context != ImGui::GetCurrentContext()) {
+    // A new context can have the address of the last one.
+    if (context != ImGui::GetCurrentContext() || ImGui::GetFrameCount() <= 1) {
         context = ImGui::GetCurrentContext();
         applied = false;
         settings = {};
