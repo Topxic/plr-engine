@@ -69,6 +69,7 @@ if(PLR_BUILD_OPENGL AND NOT EMSCRIPTEN)
         ${IMGUI_BINDINGS_DIR}/imgui_impl_opengl3.cpp
         src/ui/Gui.cpp
         src/ui/FileDialog.cpp
+        src/ui/TextField.cpp
         src/shader/ShaderCompiler.cpp
         src/rhi/opengl/GLDevice.cpp
         src/platform/glfw/GlfwPlatform.cpp)
@@ -91,6 +92,7 @@ if(EMSCRIPTEN)
         ${IMGUI_BINDINGS_DIR}/imgui_impl_opengl3.cpp # for WebGL 2
         src/ui/Gui.cpp
         src/ui/FileDialog.cpp
+        src/ui/TextField.cpp
         src/rhi/webgpu/WebGPUDevice.cpp
         src/rhi/webgl/WebGL2Device.cpp
         src/platform/web/WebPlatform.cpp)

@@ -4,6 +4,7 @@
 
 #include "plr/ui/FileDialog.h"
 #include "plr/ui/Gui.h"
+#include "plr/ui/TextField.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -207,6 +208,65 @@ TEST_CASE_FIXTURE(HeadlessImGui, "the scene covers the whole frame on a phone, a
     CHECK(frame() == glm::uvec2(585, 1200));
     const ImGuiWindow* w = ImGui::FindWindowByName("Scene");
     CHECK((w->Pos.x == 0 && w->Pos.y == 0 && w->Size.x == 390 && w->Size.y == 800));
+}
+
+TEST_CASE_FIXTURE(HeadlessImGui, "a text field takes typed text, from a keyboard of the platform too") {
+    std::string text = "cake";
+    plr::ui::TextFieldResult result;
+    ImVec2 middle;
+    auto frame = [&](bool focus = false) {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize({400, 200});
+        ImGui::Begin("field", nullptr, ImGuiWindowFlags_NoSavedSettings);
+        result = plr::ui::textField("##text", "hint", text, focus);
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        middle = {(a.x + b.x) / 2, (a.y + b.y) / 2};
+        ImGui::End();
+        ImGui::Render();
+    };
+    ImGuiIO& io = ImGui::GetIO();
+    frame();
+    frame();
+    CHECK(plr::ui::textFieldAt({middle.x, middle.y}));
+    CHECK_FALSE(plr::ui::textFieldAt({middle.x, middle.y + 100}));
+    CHECK_FALSE(plr::ui::activeTextField().active);
+
+    // Focused by the app: typing goes on behind the text instead of replacing it.
+    frame(true);
+    for (int i = 0; i < 3; ++i) frame();
+    REQUIRE(result.active);
+    io.AddInputCharacter('s');
+    frame();
+    CHECK(result.changed);
+    CHECK(text == "cakes");
+    CHECK(plr::ui::activeTextField().text == "cakes");
+
+    // An on-screen keyboard edits a text of its own, longer than the string has room for.
+    const std::string longer(200, 'x');
+    plr::ui::typeText(longer);
+    frame();
+    CHECK(text == longer);
+    plr::ui::typeText("tea");
+    frame();
+    io.AddInputCharacter('m');
+    frame();
+    CHECK(text == "team");
+
+    io.AddKeyEvent(ImGuiKey_Enter, true);
+    frame();
+    CHECK(result.entered);
+    CHECK_FALSE(result.changed);
+    io.AddKeyEvent(ImGuiKey_Enter, false);
+    frame();
+
+    frame(true);
+    for (int i = 0; i < 3; ++i) frame();
+    REQUIRE(result.active);
+    plr::ui::leaveTextField();
+    frame();
+    CHECK_FALSE(result.active);
+    CHECK(text == "team");
 }
 
 TEST_CASE_FIXTURE(HeadlessImGui, "the scene makes room for the open Settings window on a phone") {
