@@ -23,7 +23,8 @@ WebGPU (Emscripten + emdawnwebgpu) or, where there is none, WebGL 2. The design 
   which picks one by the name of the GPU; see [Quality presets](#quality-presets)
 - UI (`plr/ui`): ImGui docking, property panels, dockable scene viewport, ImGuizmo gizmos, file dialog
 - Phones: the scene fills the screen, `ui::beginPanel` / `propertyPanel` panels share one "Settings"
-  window, one finger turns the camera and two zoom (`plr/platform/Touch.h`)
+  window, one finger turns the camera and two zoom (`plr/platform/Touch.h`), and `ui::textField` opens the
+  on-screen keyboard (`plr/ui/TextField.h`)
 - Examples: `triangle` (desktop), `viewer` and `first-app` (desktop and web)
 
 New to the engine? [docs/first-app.md](docs/first-app.md) builds a small compute + render app step

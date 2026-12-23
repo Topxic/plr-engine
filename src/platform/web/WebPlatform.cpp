@@ -9,6 +9,7 @@
 #include "plr/platform/App.h"
 #include "plr/platform/Touch.h"
 #include "plr/ui/Gui.h"
+#include "plr/ui/TextField.h"
 
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
@@ -24,27 +25,103 @@
 #include <cfloat>
 #include <cstdio>
 #include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace plr::rhi::webgpu {
 void uncapturedErrorCallback(WGPUDevice const*, WGPUErrorType, WGPUStringView, void*, void*);
 }
 
+EM_JS_DEPS(plr_web, "$UTF8ToString,$stringToUTF8");
+
 // clang-format off
+/// The browser shows its on-screen keyboard only for an element of its own that gets the focus
+/// while a touch is handled. So there is an invisible one, which is focused by a tap on a text
+/// field (see plr_js_listen_for_touches) and passes on what is typed.
+EM_JS(void, plr_js_create_keyboard, (), {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.tabIndex = -1;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('autocapitalize', 'none');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('enterkeyhint', 'done');
+    input.setAttribute('aria-label', 'Text');
+    // Safari zooms in on text below 16 pixels.
+    input.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;padding:0;border:0;opacity:0;' +
+                          'font-size:16px;pointer-events:none';
+    document.body.append(input);
+    const keyboard = globalThis.plrKeyboard = {input, typed: false, entered: false, closed: false};
+    input.addEventListener('input', () => { keyboard.typed = true; });
+    input.addEventListener('blur', () => { keyboard.closed = true; });
+    // Not for the GLFW port, or everything would be typed twice.
+    for (const type of ['keydown', 'keyup', 'keypress', 'cut', 'copy', 'paste'])
+        input.addEventListener(type, (e) => {
+            e.stopPropagation();
+            if (type !== 'keydown' || e.key !== 'Enter' || e.isComposing) return;
+            e.preventDefault();
+            keyboard.entered = true;
+        });
+})
+EM_JS(int, plr_js_keyboard_open, (), { return document.activeElement === plrKeyboard.input ? 1 : 0; })
+EM_JS(void, plr_js_close_keyboard, (), { plrKeyboard.input.blur(); })
+/// Copies the text if it was edited since the last call.
+EM_JS(int, plr_js_typed, (char* text, int size), {
+    if (!plrKeyboard.typed) return 0;
+    plrKeyboard.typed = false;
+    stringToUTF8(plrKeyboard.input.value, text, size);
+    return 1;
+})
+EM_JS(int, plr_js_entered, (), {
+    const entered = plrKeyboard.entered;
+    plrKeyboard.entered = false;
+    return entered ? 1 : 0;
+})
+EM_JS(int, plr_js_keyboard_closed, (), {
+    const closed = plrKeyboard.closed;
+    plrKeyboard.closed = false;
+    return closed ? 1 : 0;
+})
+/// The text to edit, and where it is, so that the browser keeps that place visible.
+EM_JS(void, plr_js_edit, (const char* selector, const char* text, float x, float y, float width, float height), {
+    const box = document.querySelector(UTF8ToString(selector)).getBoundingClientRect();
+    const input = plrKeyboard.input;
+    const value = UTF8ToString(text);
+    if (input.value !== value) input.value = value;
+    input.style.left = box.left + x + 'px';
+    input.style.top = box.top + y + 'px';
+    input.style.width = width + 'px';
+    input.style.height = height + 'px';
+})
+
 /// The GLFW port turns the first finger into the left mouse button, which would press buttons
 /// when scrolling a panel and never turn the camera. These listeners come first and keep the
 /// touches from it; TouchGestures decides what they mean.
 EM_JS(void, plr_js_listen_for_touches, (const char* selector), {
     const canvas = document.querySelector(UTF8ToString(selector));
+    let tap = null; // where a single finger went down, until it moves
     const listener = (e) => {
         if (e.target !== canvas) return;
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (e.type === 'touchstart') canvas.focus({preventScroll: true});
         const box = canvas.getBoundingClientRect();
         const x = (touch) => touch ? touch.clientX - box.left : 0;
         const y = (touch) => touch ? touch.clientY - box.top : 0;
         const down = e.targetTouches;
+        const input = plrKeyboard.input;
+        if (e.type === 'touchstart') {
+            // An open on-screen keyboard stays: the finger may be on its way to a suggestion.
+            if (document.activeElement !== input) canvas.focus({preventScroll: true});
+            tap = down.length === 1 ? [x(down[0]), y(down[0])] : null;
+        } else if (e.type === 'touchmove') {
+            if (tap && Math.hypot(x(down[0]) - tap[0], y(down[0]) - tap[1]) > 10) tap = null;
+        } else if (e.type === 'touchend' && tap && _plr_web_text_field_at(tap[0], tap[1])) {
+            input.style.left = box.left + tap[0] + 'px';
+            input.style.top = box.top + tap[1] + 'px';
+            input.focus();
+        }
         _plr_web_touches(down.length, x(down[0]), y(down[0]), x(down[1]), y(down[1]));
     };
     for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
@@ -93,6 +170,11 @@ struct Web {
     bool touching = false;           // fingers are in use, not the mouse
     bool touchPressed = false;       // the left button as the gestures last set it
     glm::dvec2 mouse{0};             // last mouse position, to notice when the mouse is used again
+    bool keyboard = false;           // the on-screen keyboard was open in the last frame
+    std::string keyboardText;        // what it edits
+    glm::vec2 keyboardAt{0};
+    float keyboardIdle = 0;          // seconds without a text field that uses it
+    bool enterNext = false;          // Enter, once the text before it has arrived
     bool reported = false;           // told the page that the first frame is on screen
 };
 Web* g = nullptr;
@@ -135,6 +217,40 @@ float applyTouches(Web& w, float dt) {
     input.addTouchDrag(t.drag.x, t.drag.y);
     input.addTouchZoom(t.zoom);
     return t.scroll;
+}
+
+/// Gives what was typed on the on-screen keyboard to the active text field. Before ImGui::NewFrame.
+void readKeyboard(Web& w) {
+    if (std::exchange(w.enterNext, false)) {
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+    }
+    char text[1024];
+    if (plr_js_typed(text, sizeof text)) ui::typeText(w.keyboardText = text);
+    if (plr_js_entered()) w.enterNext = true;
+    if (plr_js_keyboard_closed()) ui::leaveTextField();
+}
+
+/// Tells the on-screen keyboard what the app has made of the text. After App::onGui.
+void updateKeyboard(Web& w, float dt) {
+    const bool opened = !w.keyboard;
+    w.keyboard = plr_js_keyboard_open();
+    if (!w.keyboard) return;
+    if (opened) w.keyboardIdle = 0;
+    const auto& field = ui::activeTextField();
+    if (!field.active) {
+        // The field takes a few frames to become active, and is left for a moment when the finger
+        // chooses a suggestion.
+        w.keyboardIdle += std::min(dt, 0.1f);
+        if (w.keyboardIdle > 0.6f) plr_js_close_keyboard();
+        return;
+    }
+    if (!opened && w.keyboardIdle == 0 && field.text == w.keyboardText && field.min == w.keyboardAt) return;
+    w.keyboardIdle = 0;
+    w.keyboardText = field.text;
+    w.keyboardAt = field.min;
+    const glm::vec2 size = field.max - field.min;
+    plr_js_edit(w.config.canvasSelector.c_str(), field.text.c_str(), field.min.x, field.min.y, size.x, size.y);
 }
 
 /// Clears the canvas; ImGui windows are drawn on top of whatever the app renders into it.
@@ -194,10 +310,12 @@ void frame(void*) {
     ImGui_ImplGlfw_NewFrame();
     const double now = glfwGetTime();
     const float scroll = applyTouches(w, float(now - w.last));
+    readKeyboard(w);
     ImGui::NewFrame();
     ui::touchScroll(scroll);
     ui::dockspace();
     w.app->onGui();
+    updateKeyboard(w, float(now - w.last));
 
     w.app->onUpdate(float(now - w.last), w.input.input);
     w.last = now;
@@ -328,6 +446,10 @@ EMSCRIPTEN_KEEPALIVE void plr_web_touches(int count, float ax, float ay, float b
     g->touching = true;
     g->touch.setTouches(std::span(fingers, size_t(std::clamp(count, 0, 2))));
 }
+/// Whether a tap there opens the on-screen keyboard.
+EMSCRIPTEN_KEEPALIVE int plr_web_text_field_at(float x, float y) {
+    return ImGui::GetCurrentContext() && ui::textFieldAt({x, y});
+}
 EMSCRIPTEN_KEEPALIVE int plr_web_wants_wheel() {
     return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse;
 }
@@ -343,6 +465,7 @@ int run(const AppConfig& config, std::unique_ptr<App> app) {
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     g->window = glfwCreateWindow(int(config.width), int(config.height), config.title.c_str(), nullptr, nullptr);
     if (!g->window) return 1;
+    plr_js_create_keyboard();
     plr_js_listen_for_touches(config.canvasSelector.c_str());
     ui::setTouchDevice(EM_ASM_INT({ return matchMedia('(hover: none) and (pointer: coarse)').matches ? 1 : 0; }));
     if (!config.captureWheel) plr_js_leave_wheel_to_page();
