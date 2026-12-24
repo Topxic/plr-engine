@@ -33,7 +33,7 @@ namespace plr::rhi::webgpu {
 void uncapturedErrorCallback(WGPUDevice const*, WGPUErrorType, WGPUStringView, void*, void*);
 }
 
-EM_JS_DEPS(plr_web, "$UTF8ToString,$stringToUTF8");
+EM_JS_DEPS(plr_web, "$UTF8ToString,$stringToUTF8,$lengthBytesUTF8");
 
 // clang-format off
 /// The browser shows its on-screen keyboard only for an element of its own that gets the focus
@@ -53,7 +53,7 @@ EM_JS(void, plr_js_create_keyboard, (), {
     input.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;padding:0;border:0;opacity:0;' +
                           'font-size:16px;pointer-events:none';
     document.body.append(input);
-    const keyboard = globalThis.plrKeyboard = {input, typed: false, entered: false, closed: false};
+    const keyboard = globalThis.plrKeyboard = {input, typed: false, entered: false, closed: false, cursor: 0};
     input.addEventListener('input', () => { keyboard.typed = true; });
     input.addEventListener('blur', () => { keyboard.closed = true; });
     // Not for the GLFW port, or everything would be typed twice.
@@ -67,12 +67,16 @@ EM_JS(void, plr_js_create_keyboard, (), {
 })
 EM_JS(int, plr_js_keyboard_open, (), { return document.activeElement === plrKeyboard.input ? 1 : 0; })
 EM_JS(void, plr_js_close_keyboard, (), { plrKeyboard.input.blur(); })
-/// Copies the text if it was edited since the last call.
+/// Copies the text if it was edited or the cursor was moved since the last call. Returns how many
+/// bytes are before the cursor, or -1.
 EM_JS(int, plr_js_typed, (char* text, int size), {
-    if (!plrKeyboard.typed) return 0;
+    const {input} = plrKeyboard;
+    const moved = document.activeElement === input && input.selectionEnd !== plrKeyboard.cursor;
+    if (!plrKeyboard.typed && !moved) return -1;
     plrKeyboard.typed = false;
-    stringToUTF8(plrKeyboard.input.value, text, size);
-    return 1;
+    plrKeyboard.cursor = input.selectionEnd;
+    stringToUTF8(input.value, text, size);
+    return lengthBytesUTF8(input.value.slice(0, input.selectionEnd));
 })
 EM_JS(int, plr_js_entered, (), {
     const entered = plrKeyboard.entered;
@@ -84,17 +88,38 @@ EM_JS(int, plr_js_keyboard_closed, (), {
     plrKeyboard.closed = false;
     return closed ? 1 : 0;
 })
-/// The text to edit, and where it is, so that the browser keeps that place visible.
-EM_JS(void, plr_js_edit, (const char* selector, const char* text, float x, float y, float width, float height), {
+/// The text to edit with the cursor behind `before` bytes, and where it is, so that the browser
+/// keeps that place visible.
+EM_JS(void, plr_js_edit, (const char* selector, const char* text, int before, float x, float y, float width, float height), {
     const box = document.querySelector(UTF8ToString(selector)).getBoundingClientRect();
     const input = plrKeyboard.input;
     const value = UTF8ToString(text);
     if (input.value !== value) input.value = value;
+    const cursor = before > 0 ? UTF8ToString(text, before).length : 0;
+    if (input.selectionEnd !== cursor) input.setSelectionRange(cursor, cursor);
+    plrKeyboard.cursor = cursor;
     input.style.left = box.left + x + 'px';
     input.style.top = box.top + y + 'px';
     input.style.width = width + 'px';
     input.style.height = height + 'px';
 })
+
+/// The part of the canvas that the on-screen keyboard leaves visible, from top to bottom. Most
+/// browsers put the keyboard over the page without telling a frame in it, so ask the outermost page.
+EM_JS(void, plr_js_visible, (const char* selector, float* range), {
+    const box = document.querySelector(UTF8ToString(selector)).getBoundingClientRect();
+    let page = window;
+    let top = box.top;
+    try {
+        for (; page.frameElement; page = page.parent)
+            top += page.frameElement.getBoundingClientRect().top + page.frameElement.clientTop;
+    } catch {} // a page of another origin
+    const view = page.visualViewport;
+    HEAPF32[range >> 2] = view ? view.offsetTop - top : 0;
+    HEAPF32[(range >> 2) + 1] = view ? view.offsetTop + view.height - top : box.height;
+})
+/// For the page around the demo: whether keys go to a text field, where Escape only ends the typing.
+EM_JS(void, plr_js_set_typing, (int typing), { globalThis.plrTyping = !!typing; })
 
 /// The GLFW port turns the first finger into the left mouse button, which would press buttons
 /// when scrolling a panel and never turn the camera. These listeners come first and keep the
@@ -172,6 +197,7 @@ struct Web {
     glm::dvec2 mouse{0};             // last mouse position, to notice when the mouse is used again
     bool keyboard = false;           // the on-screen keyboard was open in the last frame
     std::string keyboardText;        // what it edits
+    size_t keyboardCursor = 0;
     glm::vec2 keyboardAt{0};
     float keyboardIdle = 0;          // seconds without a text field that uses it
     bool enterNext = false;          // Enter, once the text before it has arrived
@@ -226,7 +252,10 @@ void readKeyboard(Web& w) {
         ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
     }
     char text[1024];
-    if (plr_js_typed(text, sizeof text)) ui::typeText(w.keyboardText = text);
+    if (const int before = plr_js_typed(text, sizeof text); before >= 0) {
+        ui::typeText(w.keyboardText = text, size_t(before));
+        w.keyboardCursor = size_t(before);
+    }
     if (plr_js_entered()) w.enterNext = true;
     if (plr_js_keyboard_closed()) ui::leaveTextField();
 }
@@ -235,9 +264,17 @@ void readKeyboard(Web& w) {
 void updateKeyboard(Web& w, float dt) {
     const bool opened = !w.keyboard;
     w.keyboard = plr_js_keyboard_open();
+    const auto& field = ui::activeTextField();
+    plr_js_set_typing(field.active);
+    ui::OnScreenKeyboard keyboard{w.keyboard};
+    if (w.keyboard) {
+        float visible[2];
+        plr_js_visible(w.config.canvasSelector.c_str(), visible);
+        keyboard.top = visible[0], keyboard.bottom = visible[1];
+    }
+    ui::setOnScreenKeyboard(keyboard);
     if (!w.keyboard) return;
     if (opened) w.keyboardIdle = 0;
-    const auto& field = ui::activeTextField();
     if (!field.active) {
         // The field takes a few frames to become active, and is left for a moment when the finger
         // chooses a suggestion.
@@ -245,12 +282,16 @@ void updateKeyboard(Web& w, float dt) {
         if (w.keyboardIdle > 0.6f) plr_js_close_keyboard();
         return;
     }
-    if (!opened && w.keyboardIdle == 0 && field.text == w.keyboardText && field.min == w.keyboardAt) return;
+    if (!opened && w.keyboardIdle == 0 && field.text == w.keyboardText && field.cursor == w.keyboardCursor &&
+        field.min == w.keyboardAt)
+        return;
     w.keyboardIdle = 0;
     w.keyboardText = field.text;
+    w.keyboardCursor = field.cursor;
     w.keyboardAt = field.min;
     const glm::vec2 size = field.max - field.min;
-    plr_js_edit(w.config.canvasSelector.c_str(), field.text.c_str(), field.min.x, field.min.y, size.x, size.y);
+    plr_js_edit(w.config.canvasSelector.c_str(), field.text.c_str(), int(field.cursor), field.min.x,
+                field.min.y, size.x, size.y);
 }
 
 /// Clears the canvas; ImGui windows are drawn on top of whatever the app renders into it.
