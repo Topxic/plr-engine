@@ -12,6 +12,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <vector>
 
 struct Item {
@@ -213,15 +214,16 @@ TEST_CASE_FIXTURE(HeadlessImGui, "the scene covers the whole frame on a phone, a
 TEST_CASE_FIXTURE(HeadlessImGui, "a text field takes typed text, from a keyboard of the platform too") {
     std::string text = "cake";
     plr::ui::TextFieldResult result;
-    ImVec2 middle;
-    auto frame = [&](bool focus = false) {
+    ImVec2 middle, right;
+    auto frame = [&](std::optional<size_t> cursor = {}) {
         ImGui::NewFrame();
         ImGui::SetNextWindowPos({0, 0});
         ImGui::SetNextWindowSize({400, 200});
         ImGui::Begin("field", nullptr, ImGuiWindowFlags_NoSavedSettings);
-        result = plr::ui::textField("##text", "hint", text, focus);
+        result = plr::ui::textField("##text", "hint", text, cursor);
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
         middle = {(a.x + b.x) / 2, (a.y + b.y) / 2};
+        right = {b.x, middle.y};
         ImGui::End();
         ImGui::Render();
     };
@@ -233,7 +235,7 @@ TEST_CASE_FIXTURE(HeadlessImGui, "a text field takes typed text, from a keyboard
     CHECK_FALSE(plr::ui::activeTextField().active);
 
     // Focused by the app: typing goes on behind the text instead of replacing it.
-    frame(true);
+    frame(text.size());
     for (int i = 0; i < 3; ++i) frame();
     REQUIRE(result.active);
     io.AddInputCharacter('s');
@@ -260,13 +262,78 @@ TEST_CASE_FIXTURE(HeadlessImGui, "a text field takes typed text, from a keyboard
     io.AddKeyEvent(ImGuiKey_Enter, false);
     frame();
 
-    frame(true);
+    // The cursor goes where the app or the on-screen keyboard wants it.
+    frame(1);
     for (int i = 0; i < 3; ++i) frame();
     REQUIRE(result.active);
+    CHECK(result.cursor == 1);
+    io.AddInputCharacter('r');
+    frame();
+    CHECK(text == "tream");
+    CHECK(plr::ui::activeTextField().cursor == 2);
+    plr::ui::typeText("stream", 3);
+    frame();
+    CHECK(result.cursor == 3);
     plr::ui::leaveTextField();
     frame();
     CHECK_FALSE(result.active);
-    CHECK(text == "team");
+    CHECK(text == "stream");
+
+    // The button at the end empties it, to write something else.
+    io.AddMousePosEvent(right.x - 5, middle.y);
+    frame();
+    io.AddMouseButtonEvent(0, true);
+    frame();
+    io.AddMouseButtonEvent(0, false);
+    frame();
+    CHECK(result.changed);
+    CHECK(text.empty());
+    for (int i = 0; i < 3; ++i) frame();
+    CHECK(result.active);
+}
+
+TEST_CASE_FIXTURE(HeadlessImGui, "an on-screen keyboard leaves the text field and what follows it visible") {
+    std::string text;
+    bool focus = false;
+    ImVec2 field, below;
+    auto frame = [&] {
+        ImGui::NewFrame();
+        plr::ui::dockspace();
+        if (plr::ui::beginPanel("First", {0, 0}, {100, 100})) {
+            ImGui::Dummy({10, 500});
+            plr::ui::textField("##text", "hint", text, focus ? std::optional<size_t>(0) : std::nullopt);
+            focus = false;
+            field = ImGui::GetItemRectMin();
+            ImGui::Button("suggestion");
+            below = ImGui::GetItemRectMax();
+        }
+        plr::ui::endPanel();
+        ImGui::Render();
+    };
+    ImGui::GetIO().DisplaySize = {390, 700};
+    for (int i = 0; i < 3; ++i) frame();
+    ImGui::GetIO().AddMousePosEvent(390 - 30, 700 - 30); // "Settings"
+    frame();
+    ImGui::GetIO().AddMouseButtonEvent(0, true);
+    frame();
+    ImGui::GetIO().AddMouseButtonEvent(0, false);
+    for (int i = 0; i < 3; ++i) frame();
+    REQUIRE(shown("Settings"));
+    focus = true;
+    // The browser may have scrolled the page to the field.
+    for (const float top : {0.f, 120.f}) {
+        plr::ui::setOnScreenKeyboard({true, top, top + 380});
+        for (int i = 0; i < 5; ++i) frame();
+        const ImGuiWindow* settings = ImGui::FindWindowByName("Settings");
+        CHECK(settings->Pos.y >= top);
+        CHECK(settings->Pos.y + settings->Size.y == top + 380);
+        CHECK(field.y >= settings->InnerRect.Min.y);
+        CHECK(field.y < settings->InnerRect.Min.y + 30);
+        CHECK(below.y < top + 380);
+    }
+    plr::ui::setOnScreenKeyboard({});
+    frame();
+    CHECK(ImGui::FindWindowByName("Settings")->Size.y == 350);
 }
 
 TEST_CASE_FIXTURE(HeadlessImGui, "the scene makes room for the open Settings window on a phone") {
