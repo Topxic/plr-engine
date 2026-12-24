@@ -53,7 +53,7 @@ EM_JS(void, plr_js_create_keyboard, (), {
     input.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;padding:0;border:0;opacity:0;' +
                           'font-size:16px;pointer-events:none';
     document.body.append(input);
-    const keyboard = globalThis.plrKeyboard = {input, typed: false, entered: false, closed: false, cursor: 0};
+    const keyboard = globalThis.plrKeyboard = {input, typed: false, entered: false, closed: false, start: 0, end: 0};
     input.addEventListener('input', () => { keyboard.typed = true; });
     input.addEventListener('blur', () => { keyboard.closed = true; });
     // Not for the GLFW port, or everything would be typed twice.
@@ -67,16 +67,21 @@ EM_JS(void, plr_js_create_keyboard, (), {
 })
 EM_JS(int, plr_js_keyboard_open, (), { return document.activeElement === plrKeyboard.input ? 1 : 0; })
 EM_JS(void, plr_js_close_keyboard, (), { plrKeyboard.input.blur(); })
-/// Copies the text if it was edited or the cursor was moved since the last call. Returns how many
-/// bytes are before the cursor, or -1.
-EM_JS(int, plr_js_typed, (char* text, int size), {
+/// Copies the text if it was edited or the selection changed since the last call. `selection` gets how
+/// many bytes are before the cursor and before the other end of the selection.
+EM_JS(int, plr_js_typed, (char* text, int size, int* selection), {
     const {input} = plrKeyboard;
-    const moved = document.activeElement === input && input.selectionEnd !== plrKeyboard.cursor;
-    if (!plrKeyboard.typed && !moved) return -1;
+    const moved = document.activeElement === input && 
+        (input.selectionStart !== plrKeyboard.start || input.selectionEnd !== plrKeyboard.end);
+    if (!plrKeyboard.typed && !moved) return 0;
     plrKeyboard.typed = false;
-    plrKeyboard.cursor = input.selectionEnd;
+    plrKeyboard.start = input.selectionStart;
+    plrKeyboard.end = input.selectionEnd;
     stringToUTF8(input.value, text, size);
-    return lengthBytesUTF8(input.value.slice(0, input.selectionEnd));
+    const ends = [input.selectionEnd, input.selectionStart];
+    if (input.selectionDirection === 'backward') ends.reverse();
+    ends.forEach((end, i) => { HEAP32[(selection >> 2) + i] = lengthBytesUTF8(input.value.slice(0, end)); });
+    return 1;
 })
 EM_JS(int, plr_js_entered, (), {
     const entered = plrKeyboard.entered;
@@ -88,16 +93,18 @@ EM_JS(int, plr_js_keyboard_closed, (), {
     plrKeyboard.closed = false;
     return closed ? 1 : 0;
 })
-/// The text to edit with the cursor behind `before` bytes, and where it is, so that the browser
+/// The text to edit with the cursor behind `before` bytes and the selection up to `anchor`, and where it is, so that the browser
 /// keeps that place visible.
-EM_JS(void, plr_js_edit, (const char* selector, const char* text, int before, float x, float y, float width, float height), {
+EM_JS(void, plr_js_edit, (const char* selector, const char* text, int before, int anchor, float x, float y, float width, float height), {
     const box = document.querySelector(UTF8ToString(selector)).getBoundingClientRect();
     const input = plrKeyboard.input;
     const value = UTF8ToString(text);
     if (input.value !== value) input.value = value;
-    const cursor = before > 0 ? UTF8ToString(text, before).length : 0;
-    if (input.selectionEnd !== cursor) input.setSelectionRange(cursor, cursor);
-    plrKeyboard.cursor = cursor;
+    const [cursor, other] = [before, anchor].map((n) => n > 0 ? UTF8ToString(text, n).length : 0);
+    const start = plrKeyboard.start = Math.min(cursor, other);
+    const end = plrKeyboard.end = Math.max(cursor, other);
+    if (input.selectionStart !== start || input.selectionEnd !== end)
+        input.setSelectionRange(start, end, cursor < other ? 'backward' : 'forward');
     input.style.left = box.left + x + 'px';
     input.style.top = box.top + y + 'px';
     input.style.width = width + 'px';
@@ -197,7 +204,7 @@ struct Web {
     glm::dvec2 mouse{0};             // last mouse position, to notice when the mouse is used again
     bool keyboard = false;           // the on-screen keyboard was open in the last frame
     std::string keyboardText;        // what it edits
-    size_t keyboardCursor = 0;
+    size_t keyboardCursor = 0, keyboardAnchor = 0;
     glm::vec2 keyboardAt{0};
     float keyboardIdle = 0;          // seconds without a text field that uses it
     bool enterNext = false;          // Enter, once the text before it has arrived
@@ -252,9 +259,10 @@ void readKeyboard(Web& w) {
         ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
     }
     char text[1024];
-    if (const int before = plr_js_typed(text, sizeof text); before >= 0) {
-        ui::typeText(w.keyboardText = text, size_t(before));
-        w.keyboardCursor = size_t(before);
+    int selection[2];
+    if (plr_js_typed(text, sizeof text, selection)) {
+        w.keyboardCursor = size_t(selection[0]), w.keyboardAnchor = size_t(selection[1]);
+        ui::typeText(w.keyboardText = text, w.keyboardCursor, w.keyboardAnchor);
     }
     if (plr_js_entered()) w.enterNext = true;
     if (plr_js_keyboard_closed()) ui::leaveTextField();
@@ -283,15 +291,15 @@ void updateKeyboard(Web& w, float dt) {
         return;
     }
     if (!opened && w.keyboardIdle == 0 && field.text == w.keyboardText && field.cursor == w.keyboardCursor &&
-        field.min == w.keyboardAt)
+        field.anchor == w.keyboardAnchor && field.min == w.keyboardAt)
         return;
     w.keyboardIdle = 0;
     w.keyboardText = field.text;
-    w.keyboardCursor = field.cursor;
+    w.keyboardCursor = field.cursor, w.keyboardAnchor = field.anchor;
     w.keyboardAt = field.min;
     const glm::vec2 size = field.max - field.min;
-    plr_js_edit(w.config.canvasSelector.c_str(), field.text.c_str(), int(field.cursor), field.min.x,
-                field.min.y, size.x, size.y);
+    plr_js_edit(w.config.canvasSelector.c_str(), field.text.c_str(), int(field.cursor), int(field.anchor),
+                field.min.x, field.min.y, size.x, size.y);
 }
 
 /// Clears the canvas; ImGui windows are drawn on top of whatever the app renders into it.

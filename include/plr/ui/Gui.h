@@ -77,6 +77,7 @@ struct OnScreenKeyboard {
     float top = 0, bottom = 0;
 };
 void setOnScreenKeyboard(const OnScreenKeyboard& keyboard);
+const OnScreenKeyboard& onScreenKeyboard();
 
 enum class GizmoOp { Translate, Rotate, Scale, Universal };
 enum class GizmoSpace { Local, World };

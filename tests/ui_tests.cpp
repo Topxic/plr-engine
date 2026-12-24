@@ -220,7 +220,7 @@ TEST_CASE_FIXTURE(HeadlessImGui, "a text field takes typed text, from a keyboard
         ImGui::SetNextWindowPos({0, 0});
         ImGui::SetNextWindowSize({400, 200});
         ImGui::Begin("field", nullptr, ImGuiWindowFlags_NoSavedSettings);
-        result = plr::ui::textField("##text", "hint", text, cursor);
+        result = plr::ui::textField("##text", "hint", text, cursor, /*completes=*/true);
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
         middle = {(a.x + b.x) / 2, (a.y + b.y) / 2};
         right = {b.x, middle.y};
@@ -274,6 +274,21 @@ TEST_CASE_FIXTURE(HeadlessImGui, "a text field takes typed text, from a keyboard
     plr::ui::typeText("stream", 3);
     frame();
     CHECK(result.cursor == 3);
+    plr::ui::typeText("a stream", 8, 2); // the last word is selected
+    frame();
+    CHECK(plr::ui::activeTextField().anchor == 2);
+    io.AddInputCharacter('b');
+    frame();
+    CHECK(text == "a b");
+    // Tab leaves it to the app how the text goes on.
+    io.AddKeyEvent(ImGuiKey_Tab, true);
+    frame();
+    CHECK(result.completed);
+    CHECK(result.cursor == 3);
+    io.AddKeyEvent(ImGuiKey_Tab, false);
+    plr::ui::typeText("stream", 3);
+    frame();
+    CHECK_FALSE(result.completed);
     plr::ui::leaveTextField();
     frame();
     CHECK_FALSE(result.active);
@@ -341,6 +356,18 @@ TEST_CASE_FIXTURE(HeadlessImGui, "an on-screen keyboard leaves the text field an
     CHECK((below.x == before.x && below.y == before.y));
     ImGui::GetIO().AddMouseButtonEvent(0, false);
     frame();
+    CHECK_FALSE(plr::ui::activeTextField().active);
+    // Beside the suggestions it only missed them.
+    focus = true;
+    for (int i = 0; i < 4; ++i) frame();
+    REQUIRE(plr::ui::activeTextField().active);
+    ImGui::GetIO().AddMousePosEvent(before.x + 40, before.y - 5);
+    ImGui::GetIO().AddMouseButtonEvent(0, true);
+    frame();
+    frame();
+    ImGui::GetIO().AddMouseButtonEvent(0, false);
+    for (int i = 0; i < 4; ++i) frame();
+    CHECK(plr::ui::activeTextField().active);
     plr::ui::setOnScreenKeyboard({});
     frame();
     CHECK(ImGui::FindWindowByName("Settings")->Size.y == 350);

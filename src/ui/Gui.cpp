@@ -251,6 +251,7 @@ void setTouchInput(bool active) { touchInput = active; }
 void setTouchDevice(bool only) { touchDevice = only; }
 
 void setOnScreenKeyboard(const OnScreenKeyboard& state) { keyboard = state; }
+const OnScreenKeyboard& onScreenKeyboard() { return keyboard; }
 
 void keepInSettings(float y) {
     if (!settings.inCompact) return;
