@@ -331,6 +331,16 @@ TEST_CASE_FIXTURE(HeadlessImGui, "an on-screen keyboard leaves the text field an
         CHECK(field.y < settings->InnerRect.Min.y + 30);
         CHECK(below.y < top + 380);
     }
+    // Nothing moves while a finger is on the suggestion.
+    const ImVec2 before = below;
+    ImGui::GetIO().AddMousePosEvent(before.x - 5, before.y - 5);
+    frame();
+    ImGui::GetIO().AddMouseButtonEvent(0, true);
+    for (int i = 0; i < 3; ++i) frame();
+    CHECK_FALSE(plr::ui::activeTextField().active);
+    CHECK((below.x == before.x && below.y == before.y));
+    ImGui::GetIO().AddMouseButtonEvent(0, false);
+    frame();
     plr::ui::setOnScreenKeyboard({});
     frame();
     CHECK(ImGui::FindWindowByName("Settings")->Size.y == 350);

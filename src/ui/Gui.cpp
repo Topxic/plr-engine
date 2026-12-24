@@ -55,8 +55,7 @@ struct Settings {
     std::string current;       // section between beginPanel and endPanel, or the last one
     bool currentOpen = false;  // that section is unfolded
     bool inCompact = false;    // how the current panel was begun
-    int typingFrame = -1;      // see keepInSettings
-    float typingAt = 0;        // in the contents of the window
+    float typingAt = -1;       // see keepInSettings; in the contents of the window, or -1
     float scrolledFor = 0;     // the height of the window when it was scrolled there, or 0
 } settings;
 
@@ -118,14 +117,16 @@ bool beginSettings() {
     ImGui::SetNextWindowPos({view->WorkPos.x + at.x, view->WorkPos.y + at.y});
     ImGui::SetNextWindowSize(size);
     if (const ImGuiWindow* window = ImGui::FindWindowByName("Settings");
-        window && keyboard.open && settings.typingFrame >= ImGui::GetFrameCount() - 1) {
-        // Room to scroll even if little follows the text field.
+        window && keyboard.open && settings.typingAt >= 0) {
+        // Room to scroll even if little follows the text field. It stays while the field is left for a
+        // suggestion, which would otherwise move away under the finger.
         ImGui::SetNextWindowContentSize({0, std::max(window->ContentSizeIdeal.y, settings.typingAt + size.y)});
         // Once, and again when the keyboard has moved. In between the user may scroll.
         if (settings.scrolledFor != size.y) ImGui::SetNextWindowScroll({-1, settings.typingAt});
         settings.scrolledFor = size.y;
     } else if (!keyboard.open) {
         settings.scrolledFor = 0;
+        settings.typingAt = -1;
     }
     ImGui::SetNextWindowBgAlpha(1); // the scene is beside it, not behind it
     const bool visible = ImGui::Begin("Settings", &settings.open,
@@ -254,7 +255,6 @@ void setOnScreenKeyboard(const OnScreenKeyboard& state) { keyboard = state; }
 void keepInSettings(float y) {
     if (!settings.inCompact) return;
     const ImGuiWindow* window = ImGui::GetCurrentWindow();
-    settings.typingFrame = ImGui::GetFrameCount();
     settings.typingAt = std::max(y - window->InnerRect.Min.y + window->Scroll.y - ImGui::GetStyle().ItemSpacing.y, 0.f);
 }
 
