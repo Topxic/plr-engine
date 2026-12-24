@@ -70,6 +70,14 @@ void touchScroll(float pixels);
 void setTouchInput(bool active);
 /// For platforms: the device has no mouse, only a touch screen (a phone or tablet).
 void setTouchDevice(bool only);
+/// For platforms: the on-screen keyboard is open and leaves the part of the screen from `top` to
+/// `bottom` visible. The panels of compact() screens then stay in there. Call before dockspace.
+struct OnScreenKeyboard {
+    bool open = false;
+    float top = 0, bottom = 0;
+};
+void setOnScreenKeyboard(const OnScreenKeyboard& keyboard);
+const OnScreenKeyboard& onScreenKeyboard();
 
 enum class GizmoOp { Translate, Rotate, Scale, Universal };
 enum class GizmoSpace { Local, World };
