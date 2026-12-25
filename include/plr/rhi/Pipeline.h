@@ -67,6 +67,7 @@ struct RenderPipelineDesc {
     std::vector<Format> colorFormats;
     Format depthFormat = Format::Undefined;
     bool depthWrite = true;
+    /// Lays the colour over what is there by its alpha. An opaque target stays opaque.
     bool blendEnabled = false;
     bool cullBackFaces = false; // counter-clockwise front faces
     std::string label;

@@ -318,7 +318,7 @@ struct GLRenderPass final : RenderPass {
         enable(GL_CULL_FACE, d.cullBackFaces);
         enable(GL_BLEND, d.blendEnabled);
         glBlendEquation(GL_FUNC_ADD);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     }
     void setBindGroup(uint32_t g, BindGroup& bg, std::span<const uint32_t> offsets) override {
         bindings.set(g, static_cast<GLBindGroup&>(bg), offsets);

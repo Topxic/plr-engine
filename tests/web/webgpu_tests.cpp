@@ -12,7 +12,9 @@
 
 #include <emscripten.h>
 
+#include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <optional>
 #include <string>
@@ -30,6 +32,7 @@ public:
     void onInit(Device& dev) override {
         dev_ = &dev;
         startTriangle();
+        startBlend();
         if (dev.features().compute) startCompute();
         else if (dev.backend() != Backend::WebGL2) fail("only WebGL 2 may lack compute");
     }
@@ -39,7 +42,7 @@ public:
         ++frames_;
         if (startMs_ == 0) startMs_ = emscripten_get_now();
         const bool compute = dev_->features().compute;
-        const bool finished = trianglePixels_ && (computeValues_ || !compute);
+        const bool finished = trianglePixels_ && blendedPixel_ && (computeValues_ || !compute);
         // Readbacks usually arrive within a few frames; a slow software adapter gets 30 s.
         if (!finished && emscripten_get_now() - startMs_ < 30000.0) return;
         std::printf("readbacks %s after %d frames\n", finished ? "completed" : "timed out", frames_);
@@ -52,6 +55,11 @@ public:
             std::printf("%s\n", r.message.c_str());
             if (!r.ok) fail("triangle differs from the OpenGL golden image: " + r.message);
         }
+        if (!blendedPixel_) fail("blend readback never completed");
+        else if (const auto& p = *blendedPixel_;
+                 std::abs(p[0] - 128) > 1 || std::abs(p[2] - 128) > 1 || p[3] != 255)
+            fail("blending: expected 128 0 128 255, got " + std::to_string(p[0]) + " " + std::to_string(p[1]) +
+                 " " + std::to_string(p[2]) + " " + std::to_string(p[3]));
         if (!compute) {}
         else if (!computeValues_) fail("compute readback never completed");
         else {
@@ -105,6 +113,40 @@ private:
             const size_t row = kSize * 4;
             for (size_t y = 0; y < kSize; ++y)
                 std::memcpy(trianglePixels_->data() + y * row, px.data() + (kSize - 1 - y) * row, row);
+        });
+    }
+
+    /// Half-transparent red over opaque blue; the target must stay opaque (as in gl_tests.cpp).
+    void startBlend() {
+        const float vertices[] = {-1, -1, 1, 0, 0, 3, -1, 1, 0, 0, -1, 3, 1, 0, 0}; // covers the target
+        blendVb_ = dev_->createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
+        dev_->writeBuffer(*blendVb_, 0, std::as_bytes(std::span(vertices)));
+        blendFs_ = std::make_unique<shader::ReloadableShader>(*dev_, "/shaders/blend.frag");
+        RenderPipelineDesc pd;
+        pd.vertex = &vs_->module();
+        pd.fragment = &blendFs_->module();
+        pd.vertexBuffers = {{5 * sizeof(float), false,
+                             {{0, Format::RG32Float, 0}, {1, Format::RGB32Float, 8}}}};
+        pd.colorFormats = {Format::RGBA8Unorm};
+        pd.blendEnabled = true;
+        blendPipeline_ = dev_->createRenderPipeline(pd);
+
+        TextureDesc td;
+        td.width = td.height = 8;
+        td.usage = TextureUsage::RenderTarget | TextureUsage::CopySrc;
+        blendTarget_ = dev_->createTexture(td);
+        auto enc = dev_->createCommandEncoder();
+        RenderPassDesc rp;
+        rp.colorAttachments = {{blendTarget_.get(), LoadOp::Clear, {0, 0, 1, 1}}};
+        auto pass = enc->beginRenderPass(rp);
+        pass->setPipeline(*blendPipeline_);
+        pass->setVertexBuffer(0, *blendVb_);
+        pass->draw(3);
+        pass->end();
+        dev_->submit(*enc);
+        dev_->readTextureAsync(*blendTarget_, [this](std::span<const std::byte> px) {
+            blendedPixel_.emplace();
+            for (size_t k = 0; k < 4; ++k) (*blendedPixel_)[k] = int(px[k]);
         });
     }
 
@@ -169,14 +211,15 @@ private:
     double startMs_ = 0;
     bool done_ = false;
     std::vector<std::string> failures_;
-    std::unique_ptr<shader::ReloadableShader> vs_, fs_, cs_;
-    std::unique_ptr<Buffer> vb_, out_, params_;
-    std::unique_ptr<Texture> target_;
-    std::unique_ptr<RenderPipeline> trianglePipeline_;
+    std::unique_ptr<shader::ReloadableShader> vs_, fs_, blendFs_, cs_;
+    std::unique_ptr<Buffer> vb_, blendVb_, out_, params_;
+    std::unique_ptr<Texture> target_, blendTarget_;
+    std::unique_ptr<RenderPipeline> trianglePipeline_, blendPipeline_;
     std::unique_ptr<BindGroupLayout> layout_;
     std::unique_ptr<BindGroup> bindGroup_;
     std::unique_ptr<ComputePipeline> computePipeline_;
     std::optional<std::vector<std::byte>> trianglePixels_;
+    std::optional<std::array<int, 4>> blendedPixel_;
     std::optional<std::vector<uint32_t>> computeValues_;
 };
 

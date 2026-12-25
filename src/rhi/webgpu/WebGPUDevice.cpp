@@ -481,7 +481,7 @@ public:
 
         WGPUBlendState blend = WGPU_BLEND_STATE_INIT;
         blend.color = {WGPUBlendOperation_Add, WGPUBlendFactor_SrcAlpha, WGPUBlendFactor_OneMinusSrcAlpha};
-        blend.alpha = {WGPUBlendOperation_Add, WGPUBlendFactor_SrcAlpha, WGPUBlendFactor_OneMinusSrcAlpha};
+        blend.alpha = {WGPUBlendOperation_Add, WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha};
         std::vector<WGPUColorTargetState> targets;
         for (Format f : d.colorFormats) {
             WGPUColorTargetState t = WGPU_COLOR_TARGET_STATE_INIT;

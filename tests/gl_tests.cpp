@@ -9,6 +9,7 @@
 #include "plr/shader/ReloadableShader.h"
 #include "plr/testing/GoldenImage.h"
 
+#include "blend.frag.spv.h"
 #include "fill.comp.spv.h"
 #include "test.frag.spv.h"
 #include "test.vert.spv.h"
@@ -86,6 +87,50 @@ TEST_CASE("offscreen triangle renders and reads back") {
     CHECK(!called); // readback must be asynchronous
     dev.poll();
     CHECK(called);
+}
+
+// Blending something transparent must not make the target transparent: ImGui blends the target into
+// its window, so the scene would come out too dark. The web tests check the same.
+TEST_CASE("an opaque target stays opaque when blending") {
+    Device& dev = *g_device;
+    const float vertices[] = {-1, -1, 1, 0, 0, 3, -1, 1, 0, 0, -1, 3, 1, 0, 0}; // covers the target
+    auto vb = dev.createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
+    dev.writeBuffer(*vb, 0, std::as_bytes(std::span(vertices)));
+    auto vs = dev.createShaderModule({ShaderStage::Vertex, "main", spirv(k_test_vert)});
+    auto fs = dev.createShaderModule({ShaderStage::Fragment, "main", spirv(k_blend_frag)});
+    RenderPipelineDesc pd;
+    pd.vertex = vs.get();
+    pd.fragment = fs.get();
+    pd.vertexBuffers = {{5 * sizeof(float),
+                         false,
+                         {{0, Format::RG32Float, 0}, {1, Format::RGB32Float, 8}}}};
+    pd.colorFormats = {Format::RGBA8Unorm};
+    pd.blendEnabled = true;
+    auto pipeline = dev.createRenderPipeline(pd);
+
+    TextureDesc td;
+    td.width = td.height = 8;
+    td.usage = TextureUsage::RenderTarget | TextureUsage::CopySrc;
+    auto target = dev.createTexture(td);
+    auto enc = dev.createCommandEncoder();
+    RenderPassDesc rp;
+    rp.colorAttachments = {{target.get(), LoadOp::Clear, {0, 0, 1, 1}}};
+    auto pass = enc->beginRenderPass(rp);
+    pass->setPipeline(*pipeline);
+    pass->setVertexBuffer(0, *vb);
+    pass->draw(3);
+    pass->end();
+    dev.submit(*enc);
+
+    std::vector<int> pixel;
+    dev.readTextureAsync(*target, [&](std::span<const std::byte> px) {
+        for (int k = 0; k < 4; ++k) pixel.push_back(int(px[size_t(k)]));
+    });
+    dev.poll();
+    REQUIRE(pixel.size() == 4);
+    CHECK(std::abs(pixel[0] - 128) <= 1);
+    CHECK(std::abs(pixel[2] - 128) <= 1);
+    CHECK(pixel[3] == 255);
 }
 
 // Golden image: a vertex-coloured triangle that leaves the clear colour visible, so rasterisation,

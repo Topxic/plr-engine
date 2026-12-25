@@ -11,7 +11,7 @@ if(PLR_BUILD_OPENGL AND NOT EMSCRIPTEN)
     # Needs a display; skips (exit 77) when no GL 4.3 context can be created.
     add_executable(plr_gl_tests gl_tests.cpp)
     plr_compile_shaders(plr_gl_tests ${CMAKE_CURRENT_BINARY_DIR}/generated
-        ${CMAKE_CURRENT_SOURCE_DIR}/shaders test.vert test.frag fill.comp)
+        ${CMAKE_CURRENT_SOURCE_DIR}/shaders test.vert test.frag blend.frag fill.comp)
     target_include_directories(plr_gl_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/rhi/opengl)
     target_link_libraries(plr_gl_tests PRIVATE plr::plr plr::testing)
     # References live in the source tree; failures write *.actual.png / *.diff.png to the build tree.
@@ -46,7 +46,7 @@ endif()
 
 # Every shader in the engine compiles for both backends (GLSL 430 and, with Naga, WGSL).
 if(COMMAND plr_add_shader_check)
-    plr_add_shader_check(tests SRC ${CMAKE_CURRENT_SOURCE_DIR}/shaders FILES test.vert test.frag fill.comp)
+    plr_add_shader_check(tests SRC ${CMAKE_CURRENT_SOURCE_DIR}/shaders FILES test.vert test.frag blend.frag fill.comp)
     plr_add_shader_check(triangle SRC ${PROJECT_SOURCE_DIR}/examples/triangle FILES triangle.vert triangle.frag)
     plr_add_shader_check(viewer SRC ${PROJECT_SOURCE_DIR}/examples/viewer
         INCLUDES ${PROJECT_SOURCE_DIR}/examples/viewer
