@@ -33,6 +33,7 @@ function(plr_add_web_shaders target)
         list(APPEND deps ${glsl_includes})
     endforeach()
 
+    set(fix_id ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PlrWgslWorkGroupId.cmake)
     file(MAKE_DIRECTORY ${A_OUT})
     set(outputs)
     foreach(name IN LISTS A_FILES)
@@ -48,7 +49,8 @@ function(plr_add_web_shaders target)
             COMMAND ${PLR_SHADERC} ${A_SRC}/${name} ${include_args} -o ${base}
             # Shaders are written for OpenGL clip space (y up), which is also WebGPU's.
             COMMAND ${PLR_NAGA} --keep-coordinate-space ${base}.spv ${base}.wgsl
-            DEPENDS ${A_SRC}/${name} ${deps} ${PLR_SHADERC}
+            COMMAND ${CMAKE_COMMAND} -DWGSL=${base}.wgsl -P ${fix_id}
+            DEPENDS ${A_SRC}/${name} ${deps} ${PLR_SHADERC} ${fix_id}
             COMMENT "Compiling ${name} to WGSL"
             VERBATIM)
         list(APPEND outputs ${base}.wgsl ${base}.json ${essl})

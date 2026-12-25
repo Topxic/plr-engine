@@ -33,7 +33,7 @@ public:
         dev_ = &dev;
         startTriangle();
         startBlend();
-        if (dev.features().compute) startCompute();
+        if (dev.features().compute) startCompute(), startRounds();
         else if (dev.backend() != Backend::WebGL2) fail("only WebGL 2 may lack compute");
     }
 
@@ -42,7 +42,7 @@ public:
         ++frames_;
         if (startMs_ == 0) startMs_ = emscripten_get_now();
         const bool compute = dev_->features().compute;
-        const bool finished = trianglePixels_ && blendedPixel_ && (computeValues_ || !compute);
+        const bool finished = trianglePixels_ && blendedPixel_ && ((computeValues_ && rounds_) || !compute);
         // Readbacks usually arrive within a few frames; a slow software adapter gets 30 s.
         if (!finished && emscripten_get_now() - startMs_ < 30000.0) return;
         std::printf("readbacks %s after %d frames\n", finished ? "completed" : "timed out", frames_);
@@ -69,6 +69,9 @@ public:
                 fail("compute with dynamic offsets: expected 5000..5063, got " +
                      (u.empty() ? std::string("nothing") : std::to_string(u[0]) + ".." + std::to_string(u[63])));
         }
+        if (compute && !(rounds_ && (*rounds_)[0] == 4 && (*rounds_)[1] == 32))
+            fail("barriers in a loop: expected 4 and 32, got " +
+                 (rounds_ ? std::to_string((*rounds_)[0]) + " and " + std::to_string((*rounds_)[1]) : std::string("nothing")));
         publish();
         done_ = true;
     }
@@ -191,6 +194,33 @@ private:
         });
     }
 
+    void startRounds() {
+        const uint32_t rounds[2] = {2, 5};
+        roundsOut_ = dev_->createBuffer({128 * 4, BufferUsage::Storage | BufferUsage::CopySrc});
+        roundsIn_ = dev_->createBuffer({sizeof rounds, BufferUsage::Storage | BufferUsage::CopyDst});
+        dev_->writeBuffer(*roundsIn_, 0, std::as_bytes(std::span(rounds)));
+        roundsLayout_ = dev_->createBindGroupLayout({{{0, BindingType::StorageBuffer, ShaderStage::Compute},
+                                                      {1, BindingType::ReadOnlyStorageBuffer, ShaderStage::Compute}}});
+        BindGroupDesc group;
+        group.layout = roundsLayout_.get();
+        group.entries = {{0, roundsOut_.get()}, {1, roundsIn_.get()}};
+        roundsGroup_ = dev_->createBindGroup(group);
+        roundsShader_ = std::make_unique<shader::ReloadableShader>(*dev_, "/shaders/rounds.comp");
+        roundsPipeline_ = dev_->createComputePipeline({&roundsShader_->module(), {roundsLayout_.get()}});
+        auto enc = dev_->createCommandEncoder();
+        auto pass = enc->beginComputePass();
+        pass->setPipeline(*roundsPipeline_);
+        pass->setBindGroup(0, *roundsGroup_);
+        pass->dispatch(2);
+        pass->end();
+        dev_->submit(*enc);
+        dev_->readBufferAsync(*roundsOut_, 0, 128 * 4, [this](std::span<const std::byte> b) {
+            rounds_.emplace();
+            std::memcpy(&(*rounds_)[0], b.data(), 4);
+            std::memcpy(&(*rounds_)[1], b.data() + 64 * 4, 4);
+        });
+    }
+
     void fail(const std::string& message) {
         std::printf("FAIL %s\n", message.c_str());
         failures_.push_back(message);
@@ -221,7 +251,12 @@ private:
     std::unique_ptr<RenderPipeline> trianglePipeline_, blendPipeline_;
     std::unique_ptr<BindGroupLayout> layout_;
     std::unique_ptr<BindGroup> bindGroup_;
-    std::unique_ptr<ComputePipeline> computePipeline_;
+    std::unique_ptr<ComputePipeline> computePipeline_, roundsPipeline_;
+    std::unique_ptr<shader::ReloadableShader> roundsShader_;
+    std::unique_ptr<Buffer> roundsOut_, roundsIn_;
+    std::unique_ptr<BindGroupLayout> roundsLayout_;
+    std::unique_ptr<BindGroup> roundsGroup_;
+    std::optional<std::array<uint32_t, 2>> rounds_;
     std::optional<std::vector<std::byte>> trianglePixels_;
     std::optional<std::array<int, 4>> blendedPixel_;
     std::optional<std::vector<uint32_t>> computeValues_;
