@@ -57,6 +57,7 @@ WGPUBufferUsage toBufferUsage(BufferUsage u) {
     if (any(u & BufferUsage::Vertex)) r |= WGPUBufferUsage_Vertex;
     if (any(u & BufferUsage::Uniform)) r |= WGPUBufferUsage_Uniform;
     if (any(u & BufferUsage::Storage)) r |= WGPUBufferUsage_Storage;
+    if (any(u & BufferUsage::Indirect)) r |= WGPUBufferUsage_Indirect;
     return r;
 }
 
@@ -153,6 +154,9 @@ struct WebComputePass final : ComputePass {
     }
     void dispatch(uint32_t x, uint32_t y, uint32_t z) override {
         wgpuComputePassEncoderDispatchWorkgroups(pass, x, y, z);
+    }
+    void dispatchIndirect(Buffer& counts, uint64_t offset) override {
+        wgpuComputePassEncoderDispatchWorkgroupsIndirect(pass, static_cast<WebBuffer&>(counts).buffer, offset);
     }
     void end() override {
         wgpuComputePassEncoderEnd(pass);
@@ -481,7 +485,7 @@ public:
 
         WGPUBlendState blend = WGPU_BLEND_STATE_INIT;
         blend.color = {WGPUBlendOperation_Add, WGPUBlendFactor_SrcAlpha, WGPUBlendFactor_OneMinusSrcAlpha};
-        blend.alpha = {WGPUBlendOperation_Add, WGPUBlendFactor_SrcAlpha, WGPUBlendFactor_OneMinusSrcAlpha};
+        blend.alpha = {WGPUBlendOperation_Add, WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha};
         std::vector<WGPUColorTargetState> targets;
         for (Format f : d.colorFormats) {
             WGPUColorTargetState t = WGPU_COLOR_TARGET_STATE_INIT;
