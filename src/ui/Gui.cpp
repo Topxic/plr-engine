@@ -1,5 +1,7 @@
 #include "plr/ui/Gui.h"
 
+#include "SettingsWindow.h"
+
 #include <glm/gtc/type_ptr.hpp>
 #include <imgui.h>
 #include <imgui_internal.h> // scrolling the window under a finger
@@ -42,6 +44,7 @@ struct Hint {
 } hint;
 bool touchInput = false;
 bool touchDevice = false;
+OnScreenKeyboard keyboard;
 bool pageResized = false; // since the last frame, only where the scene is pinned
 
 /// The one window that holds all panels when compact().
@@ -52,6 +55,8 @@ struct Settings {
     std::string current;       // section between beginPanel and endPanel, or the last one
     bool currentOpen = false;  // that section is unfolded
     bool inCompact = false;    // how the current panel was begun
+    float typingAt = -1;       // see keepInSettings; in the contents of the window, or -1
+    float scrolledFor = 0;     // the height of the window when it was scrolled there, or 0
 } settings;
 
 /// Larger text and controls for fingers. The app's own style comes back when the window grows.
@@ -86,25 +91,43 @@ void applyCompactStyle(bool on) {
 /// How the scene and the open Settings window share the screen: one above the other in portrait,
 /// side by side in landscape. Whole pixels, so that there is no gap between them.
 struct CompactLayout {
-    ImVec2 scene, settings; // sizes; the scene is at the top left, the settings at the bottom right
+    ImVec2 scene;                 // size; at the top left
+    ImVec2 settingsAt, settings;  // position and size
 };
 CompactLayout compactLayout() {
     const ImVec2 work = ImGui::GetMainViewport()->WorkSize;
+    float top = 0, bottom = work.y;
+    if (keyboard.open && std::min(keyboard.bottom, work.y) - std::max(keyboard.top, 0.f) > 80) {
+        top = std::floor(std::max(keyboard.top, 0.f));
+        bottom = std::floor(std::min(keyboard.bottom, work.y));
+    }
     if (work.y > work.x) {
-        const float height = std::floor(work.y * 0.5f);
-        return {{work.x, work.y - height}, {work.x, height}};
+        // Beside a keyboard the settings need more than half of what is left.
+        const float height = std::floor(std::min(work.y * 0.5f, (bottom - top) * (bottom - top < work.y ? 0.7f : 0.5f)));
+        return {{work.x, bottom - height}, {0, bottom - height}, {work.x, height}};
     }
     const float width = std::floor(std::min(work.x * 0.5f, 380.f));
-    return {{work.x - width, work.y}, {width, work.y}};
+    return {{work.x - width, work.y}, {work.x - width, top}, {width, bottom - top}};
 }
 
 /// Opens (or continues) the Settings window. Returns false if nothing in it is visible.
 bool beginSettings() {
     const ImGuiViewport* view = ImGui::GetMainViewport();
-    const ImVec2 size = compactLayout().settings;
-    ImGui::SetNextWindowPos({view->WorkPos.x + view->WorkSize.x - size.x,
-                             view->WorkPos.y + view->WorkSize.y - size.y});
+    const auto [scene, at, size] = compactLayout();
+    ImGui::SetNextWindowPos({view->WorkPos.x + at.x, view->WorkPos.y + at.y});
     ImGui::SetNextWindowSize(size);
+    if (const ImGuiWindow* window = ImGui::FindWindowByName("Settings");
+        window && keyboard.open && settings.typingAt >= 0) {
+        // Room to scroll even if little follows the text field. It stays while the field is left for a
+        // suggestion, which would otherwise move away under the finger.
+        ImGui::SetNextWindowContentSize({0, std::max(window->ContentSizeIdeal.y, settings.typingAt + size.y)});
+        // Once, and again when the keyboard has moved. In between the user may scroll.
+        if (settings.scrolledFor != size.y) ImGui::SetNextWindowScroll({-1, settings.typingAt});
+        settings.scrolledFor = size.y;
+    } else if (!keyboard.open) {
+        settings.scrolledFor = 0;
+        settings.typingAt = -1;
+    }
     ImGui::SetNextWindowBgAlpha(1); // the scene is beside it, not behind it
     const bool visible = ImGui::Begin("Settings", &settings.open,
                                       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
@@ -226,6 +249,15 @@ bool sceneHovered() { return scene.hovered; }
 
 void setTouchInput(bool active) { touchInput = active; }
 void setTouchDevice(bool only) { touchDevice = only; }
+
+void setOnScreenKeyboard(const OnScreenKeyboard& state) { keyboard = state; }
+const OnScreenKeyboard& onScreenKeyboard() { return keyboard; }
+
+void keepInSettings(float y) {
+    if (!settings.inCompact) return;
+    const ImGuiWindow* window = ImGui::GetCurrentWindow();
+    settings.typingAt = std::max(y - window->InnerRect.Min.y + window->Scroll.y - ImGui::GetStyle().ItemSpacing.y, 0.f);
+}
 
 void touchScroll(float pixels) {
     ImGuiWindow* window = ImGui::GetCurrentContext()->HoveredWindow;
