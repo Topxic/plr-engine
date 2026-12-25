@@ -57,6 +57,7 @@ WGPUBufferUsage toBufferUsage(BufferUsage u) {
     if (any(u & BufferUsage::Vertex)) r |= WGPUBufferUsage_Vertex;
     if (any(u & BufferUsage::Uniform)) r |= WGPUBufferUsage_Uniform;
     if (any(u & BufferUsage::Storage)) r |= WGPUBufferUsage_Storage;
+    if (any(u & BufferUsage::Indirect)) r |= WGPUBufferUsage_Indirect;
     return r;
 }
 
@@ -153,6 +154,9 @@ struct WebComputePass final : ComputePass {
     }
     void dispatch(uint32_t x, uint32_t y, uint32_t z) override {
         wgpuComputePassEncoderDispatchWorkgroups(pass, x, y, z);
+    }
+    void dispatchIndirect(Buffer& counts, uint64_t offset) override {
+        wgpuComputePassEncoderDispatchWorkgroupsIndirect(pass, static_cast<WebBuffer&>(counts).buffer, offset);
     }
     void end() override {
         wgpuComputePassEncoderEnd(pass);

@@ -35,6 +35,7 @@ enum class BufferUsage : uint32_t {
     Vertex = 1 << 5,
     Uniform = 1 << 6,
     Storage = 1 << 7,
+    Indirect = 1 << 8, // holds the workgroup counts for ComputePass::dispatchIndirect
 };
 
 enum class TextureUsage : uint32_t {

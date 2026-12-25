@@ -160,6 +160,10 @@ private:
         std::memcpy(init.data() + slot, &v1, 4);
         dev_->writeBuffer(*params_, 0, init);
 
+        const uint32_t words[4] = {9, 1, 1, 1}; // the counts start at the second one
+        counts_ = dev_->createBuffer({sizeof words, BufferUsage::Indirect | BufferUsage::CopyDst});
+        dev_->writeBuffer(*counts_, 0, std::as_bytes(std::span(words)));
+
         layout_ = dev_->createBindGroupLayout(
             {{{0, BindingType::StorageBuffer, ShaderStage::Compute, false},
               {1, BindingType::UniformBuffer, ShaderStage::Compute, true}}});
@@ -177,7 +181,7 @@ private:
         pass->setBindGroup(0, *bindGroup_, std::span(&off0, 1));
         pass->dispatch(1);
         pass->setBindGroup(0, *bindGroup_, std::span(&off1, 1));
-        pass->dispatch(1);
+        pass->dispatchIndirect(*counts_, 4);
         pass->end();
         dev_->submit(*enc);
         dev_->readBufferAsync(*out_, 0, 64 * 4, [this](std::span<const std::byte> b) {
@@ -212,7 +216,7 @@ private:
     bool done_ = false;
     std::vector<std::string> failures_;
     std::unique_ptr<shader::ReloadableShader> vs_, fs_, blendFs_, cs_;
-    std::unique_ptr<Buffer> vb_, blendVb_, out_, params_;
+    std::unique_ptr<Buffer> vb_, blendVb_, out_, params_, counts_;
     std::unique_ptr<Texture> target_, blendTarget_;
     std::unique_ptr<RenderPipeline> trianglePipeline_, blendPipeline_;
     std::unique_ptr<BindGroupLayout> layout_;

@@ -237,6 +237,46 @@ TEST_CASE("depth clears after a pass without depth writes") {
     CHECK(called);
 }
 
+// The workgroup counts come from a buffer, past its start; what lies behind them stays untouched.
+TEST_CASE("compute with workgroup counts from a buffer") {
+    Device& dev = *g_device;
+    const std::vector<uint32_t> zeros(192, 0);
+    auto out = dev.createBuffer({192 * 4, BufferUsage::Storage | BufferUsage::CopySrc | BufferUsage::CopyDst});
+    dev.writeBuffer(*out, 0, std::as_bytes(std::span(zeros)));
+    const uint32_t value[4] = {1000, 0, 0, 0}, words[4] = {9, 2, 1, 1};
+    auto params = dev.createBuffer({16, BufferUsage::Uniform | BufferUsage::CopyDst});
+    dev.writeBuffer(*params, 0, std::as_bytes(std::span(value)));
+    auto counts = dev.createBuffer({16, BufferUsage::Indirect | BufferUsage::Storage | BufferUsage::CopyDst});
+    dev.writeBuffer(*counts, 0, std::as_bytes(std::span(words)));
+
+    auto layout = dev.createBindGroupLayout({{{0, BindingType::StorageBuffer, ShaderStage::Compute, false},
+                                              {1, BindingType::UniformBuffer, ShaderStage::Compute, false}}});
+    BindGroupDesc group;
+    group.layout = layout.get();
+    group.entries = {{0, out.get(), 0, 0}, {1, params.get(), 0, 16}};
+    auto bindGroup = dev.createBindGroup(group);
+    auto cs = dev.createShaderModule({ShaderStage::Compute, "main", spirv(k_fill_comp)});
+    auto pipeline = dev.createComputePipeline({cs.get(), {layout.get()}});
+    auto enc = dev.createCommandEncoder();
+    auto pass = enc->beginComputePass();
+    pass->setPipeline(*pipeline);
+    pass->setBindGroup(0, *bindGroup);
+    pass->dispatchIndirect(*counts, 4);
+    pass->end();
+    dev.submit(*enc);
+
+    std::vector<uint32_t> values;
+    dev.readBufferAsync(*out, 0, 192 * 4, [&](std::span<const std::byte> b) {
+        values.resize(b.size() / 4);
+        std::memcpy(values.data(), b.data(), b.size());
+    });
+    dev.poll();
+    REQUIRE(values.size() == 192);
+    CHECK(values[0] == 1000);
+    CHECK(values[127] == 1127);
+    CHECK(values[128] == 0);
+}
+
 // Two dispatches in one pass with different dynamic offsets into one uniform buffer.
 TEST_CASE("compute with dynamic uniform offsets") {
     Device& dev = *g_device;
