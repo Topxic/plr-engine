@@ -18,6 +18,10 @@ public:
                               std::span<const uint32_t> dynamicOffsets = {}) = 0;
     /// Number of workgroups per axis (not invocations): ceil(size / local_size).
     virtual void dispatch(uint32_t x, uint32_t y = 1, uint32_t z = 1) = 0;
+    /// The same with the three numbers read from `counts` when the GPU gets there, so that an earlier
+    /// dispatch can decide them. The buffer needs BufferUsage::Indirect and must not be bound for
+    /// writing in this dispatch.
+    virtual void dispatchIndirect(Buffer& counts, uint64_t offset = 0) = 0;
     virtual void end() = 0;
 };
 

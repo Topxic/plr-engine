@@ -274,8 +274,18 @@ struct GLComputePass final : ComputePass {
         // Conservative default inside a compute pass (plan §5.2): barrier after every dispatch.
         glDispatchCompute(x, y, z);
         checkGL("dispatch");
+        barrier();
+    }
+    void dispatchIndirect(Buffer& counts, uint64_t offset) override {
+        glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER, static_cast<GLBuffer&>(counts).id);
+        glDispatchComputeIndirect(static_cast<GLintptr>(offset));
+        glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER, 0);
+        checkGL("dispatchIndirect");
+        barrier();
+    }
+    static void barrier() {
         glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT |
-                        GL_TEXTURE_FETCH_BARRIER_BIT | GL_UNIFORM_BARRIER_BIT);
+                        GL_TEXTURE_FETCH_BARRIER_BIT | GL_UNIFORM_BARRIER_BIT | GL_COMMAND_BARRIER_BIT);
     }
     void end() override { glUseProgram(0); }
 };
@@ -346,7 +356,7 @@ struct GLRenderPass final : RenderPass {
         }
         if (d.blendEnabled) {
             glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         } else {
             glDisable(GL_BLEND);
         }

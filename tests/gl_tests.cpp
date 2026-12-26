@@ -9,6 +9,7 @@
 #include "plr/shader/ReloadableShader.h"
 #include "plr/testing/GoldenImage.h"
 
+#include "blend.frag.spv.h"
 #include "fill.comp.spv.h"
 #include "test.frag.spv.h"
 #include "test.vert.spv.h"
@@ -86,6 +87,50 @@ TEST_CASE("offscreen triangle renders and reads back") {
     CHECK(!called); // readback must be asynchronous
     dev.poll();
     CHECK(called);
+}
+
+// Blending something transparent must not make the target transparent: ImGui blends the target into
+// its window, so the scene would come out too dark. The web tests check the same.
+TEST_CASE("an opaque target stays opaque when blending") {
+    Device& dev = *g_device;
+    const float vertices[] = {-1, -1, 1, 0, 0, 3, -1, 1, 0, 0, -1, 3, 1, 0, 0}; // covers the target
+    auto vb = dev.createBuffer({sizeof vertices, BufferUsage::Vertex | BufferUsage::CopyDst});
+    dev.writeBuffer(*vb, 0, std::as_bytes(std::span(vertices)));
+    auto vs = dev.createShaderModule({ShaderStage::Vertex, "main", spirv(k_test_vert)});
+    auto fs = dev.createShaderModule({ShaderStage::Fragment, "main", spirv(k_blend_frag)});
+    RenderPipelineDesc pd;
+    pd.vertex = vs.get();
+    pd.fragment = fs.get();
+    pd.vertexBuffers = {{5 * sizeof(float),
+                         false,
+                         {{0, Format::RG32Float, 0}, {1, Format::RGB32Float, 8}}}};
+    pd.colorFormats = {Format::RGBA8Unorm};
+    pd.blendEnabled = true;
+    auto pipeline = dev.createRenderPipeline(pd);
+
+    TextureDesc td;
+    td.width = td.height = 8;
+    td.usage = TextureUsage::RenderTarget | TextureUsage::CopySrc;
+    auto target = dev.createTexture(td);
+    auto enc = dev.createCommandEncoder();
+    RenderPassDesc rp;
+    rp.colorAttachments = {{target.get(), LoadOp::Clear, {0, 0, 1, 1}}};
+    auto pass = enc->beginRenderPass(rp);
+    pass->setPipeline(*pipeline);
+    pass->setVertexBuffer(0, *vb);
+    pass->draw(3);
+    pass->end();
+    dev.submit(*enc);
+
+    std::vector<int> pixel;
+    dev.readTextureAsync(*target, [&](std::span<const std::byte> px) {
+        for (int k = 0; k < 4; ++k) pixel.push_back(int(px[size_t(k)]));
+    });
+    dev.poll();
+    REQUIRE(pixel.size() == 4);
+    CHECK(std::abs(pixel[0] - 128) <= 1);
+    CHECK(std::abs(pixel[2] - 128) <= 1);
+    CHECK(pixel[3] == 255);
 }
 
 // Golden image: a vertex-coloured triangle that leaves the clear colour visible, so rasterisation,
@@ -190,6 +235,46 @@ TEST_CASE("depth clears after a pass without depth writes") {
     });
     dev.poll();
     CHECK(called);
+}
+
+// The workgroup counts come from a buffer, past its start; what lies behind them stays untouched.
+TEST_CASE("compute with workgroup counts from a buffer") {
+    Device& dev = *g_device;
+    const std::vector<uint32_t> zeros(192, 0);
+    auto out = dev.createBuffer({192 * 4, BufferUsage::Storage | BufferUsage::CopySrc | BufferUsage::CopyDst});
+    dev.writeBuffer(*out, 0, std::as_bytes(std::span(zeros)));
+    const uint32_t value[4] = {1000, 0, 0, 0}, words[4] = {9, 2, 1, 1};
+    auto params = dev.createBuffer({16, BufferUsage::Uniform | BufferUsage::CopyDst});
+    dev.writeBuffer(*params, 0, std::as_bytes(std::span(value)));
+    auto counts = dev.createBuffer({16, BufferUsage::Indirect | BufferUsage::Storage | BufferUsage::CopyDst});
+    dev.writeBuffer(*counts, 0, std::as_bytes(std::span(words)));
+
+    auto layout = dev.createBindGroupLayout({{{0, BindingType::StorageBuffer, ShaderStage::Compute, false},
+                                              {1, BindingType::UniformBuffer, ShaderStage::Compute, false}}});
+    BindGroupDesc group;
+    group.layout = layout.get();
+    group.entries = {{0, out.get(), 0, 0}, {1, params.get(), 0, 16}};
+    auto bindGroup = dev.createBindGroup(group);
+    auto cs = dev.createShaderModule({ShaderStage::Compute, "main", spirv(k_fill_comp)});
+    auto pipeline = dev.createComputePipeline({cs.get(), {layout.get()}});
+    auto enc = dev.createCommandEncoder();
+    auto pass = enc->beginComputePass();
+    pass->setPipeline(*pipeline);
+    pass->setBindGroup(0, *bindGroup);
+    pass->dispatchIndirect(*counts, 4);
+    pass->end();
+    dev.submit(*enc);
+
+    std::vector<uint32_t> values;
+    dev.readBufferAsync(*out, 0, 192 * 4, [&](std::span<const std::byte> b) {
+        values.resize(b.size() / 4);
+        std::memcpy(values.data(), b.data(), b.size());
+    });
+    dev.poll();
+    REQUIRE(values.size() == 192);
+    CHECK(values[0] == 1000);
+    CHECK(values[127] == 1127);
+    CHECK(values[128] == 0);
 }
 
 // Two dispatches in one pass with different dynamic offsets into one uniform buffer.

@@ -1,0 +1,22 @@
+#version 450
+
+// As many barriers as the workgroup's number in a buffer says. Browsers only accept that if they can tell that all
+// invocations do the same (cmake/PlrWgslWorkGroupId.cmake).
+layout(local_size_x = 64) in;
+layout(std430, set = 0, binding = 0) buffer Out { uint data[]; };
+layout(std430, set = 0, binding = 1) readonly buffer Rounds { uint rounds[]; };
+shared uint sums[64];
+
+void main() {
+    uint i = gl_LocalInvocationID.x;
+    sums[i] = 1u;
+    for (uint r = 0u; r < rounds[gl_WorkGroupID.x]; r++) {
+        memoryBarrierShared();
+        barrier();
+        uint next = sums[(i + 1u) % 64u];
+        memoryBarrierShared();
+        barrier();
+        sums[i] += next; // twice as much in every round
+    }
+    data[gl_GlobalInvocationID.x] = sums[i];
+}
