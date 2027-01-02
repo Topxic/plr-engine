@@ -107,3 +107,20 @@ TEST_CASE("holding a panel presses it, touching a handle presses at once") {
     const auto drag = f.down({{70, 50}});
     CHECK((drag.pressed && drag.pointer == glm::vec2(70, 50) && drag.drag == glm::vec2(0)));
 }
+
+TEST_CASE("without gestures a finger is the left mouse button") {
+    Fingers f;
+    f.touch.setDirect(true);
+    const auto press = f.down({{10, 10}}); // on the scene, in the first frame
+    CHECK((press.pressed && press.hasPointer && press.pointer == glm::vec2(10, 10)));
+    const auto drag = f.down({{10, 60}});
+    CHECK((drag.pressed && drag.pointer == glm::vec2(10, 60) && drag.drag == glm::vec2(0)));
+    const auto release = f.down({});
+    CHECK((!release.pressed && release.hasPointer && release.pointer == glm::vec2(10, 60)));
+    CHECK(!f.frame().hasPointer);
+
+    // A tap that starts and ends between two frames still presses for one.
+    f.touch.setTouches(std::vector<glm::vec2>{{30, 30}});
+    CHECK(f.down({}).pressed);
+    CHECK(!f.frame().pressed);
+}

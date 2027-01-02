@@ -23,6 +23,10 @@ struct AppConfig {
     /// Web: apps that cannot work without compute shaders (rhi::Features::compute) say true. Where
     /// the browser has no WebGPU they report that instead of starting on WebGL 2.
     bool requiresCompute = false;
+    /// Web: the first finger is the left mouse button, from the moment it touches the screen. For
+    /// games and for apps that are drawn on with a finger. Otherwise a finger on the scene moves the
+    /// camera, and a tap only counts once the finger is lifted (Touch.h).
+    bool touchIsMouse = false;
 };
 
 /// Application interface; each platform owns the main loop (plan §5.3), so app code never

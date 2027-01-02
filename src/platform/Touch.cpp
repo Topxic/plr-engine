@@ -20,8 +20,21 @@ void TouchGestures::setTouches(std::span<const glm::vec2> fingers) {
     }
 }
 
+TouchGestures::Frame TouchGestures::updateDirect() {
+    Frame out;
+    const bool pressed = fingers_ > 0 || started_; // a tap may be shorter than a frame
+    out.hasPointer = pressed || state_ == State::Press; // also in the frame of the release
+    out.pressed = pressed;
+    out.pointer = a_;
+    state_ = pressed ? State::Press : State::Idle;
+    started_ = false;
+    return out;
+}
+
 TouchGestures::Frame TouchGestures::update(float dt,
                                            const std::function<TouchTarget(glm::vec2)>& target) {
+    if (direct_) return updateDirect();
+
     Frame out;
     auto point = [&](glm::vec2 p, bool pressed) {
         out.pointer = p;

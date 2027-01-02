@@ -30,6 +30,9 @@ public:
         float scroll = 0;
     };
 
+    /// Without gestures: the first finger presses at once, wherever it is, and the pointer follows it.
+    void setDirect(bool direct) { direct_ = direct; }
+
     /// Call for every touch event, with all fingers that are down after it.
     void setTouches(std::span<const glm::vec2> fingers);
 
@@ -40,7 +43,10 @@ public:
 private:
     enum class State : uint8_t { Idle, Undecided, Press, Look, Scroll, Pinch, TapDown, TapUp, Ignore };
 
+    Frame updateDirect();
+
     State state_ = State::Idle;
+    bool direct_ = false;
     int fingers_ = 0;
     bool started_ = false; // a first finger went down since the last gesture began
     glm::vec2 a_{0}, b_{0}, start_{0}, last_{0};
